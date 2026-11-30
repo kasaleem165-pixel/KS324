@@ -29984,8 +29984,76 @@ var _brPickerBranch = null; // branch selected in picker
 var _brPickerNewReportMode = false; // true when opened from File > New Report
 
 function _brPickerCheck(userObj){
-  // Always go straight to main screen on login — Branch Picker only via File > New Report
-  _startRestore();
+  function _doCheck(autoSaved, sessions){
+    var hasSaved = (autoSaved && autoSaved._autoSavedAt) ||
+                   (sessions && sessions.length > 0);
+    if(!hasSaved){ _startRestore(); return; }
+    // Build branch label from most recent session
+    var src = (autoSaved && autoSaved._autoSavedAt) ? autoSaved
+              : (sessions && sessions.length ? sessions[sessions.length-1] : null);
+    var brcode = (src && src.formData && src.formData.brcode) || '';
+    var brname = (src && src.formData && src.formData.brname) || '';
+    var brLabel = brcode && brname ? brcode+' — '+brname
+                : brname || brcode || 'Unknown Branch';
+    var savedAt = src ? (src._autoSavedAt || src.ts || '') : '';
+    var savedStr = '';
+    if(savedAt){
+      try{
+        var d=new Date(savedAt);
+        savedStr=d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+
+                 ', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+      }catch(ex){ savedStr=savedAt; }
+    }
+    _brResumeDialogShow(brLabel, savedStr);
+  }
+  if(_idbReady){
+    idbGet(AS_KEY, null, function(autoSaved){
+      idbGet(VH_KEY, [], function(sessions){ _doCheck(autoSaved, sessions); });
+    });
+  } else {
+    _idbQueue.push(function(){
+      idbGet(AS_KEY, null, function(autoSaved){
+        idbGet(VH_KEY, [], function(sessions){ _doCheck(autoSaved, sessions); });
+      });
+    });
+  }
+}
+
+function _brResumeDialogShow(brLabel, savedStr){
+  var ex=document.getElementById('_brResumeOverlay');
+  if(ex) ex.parentNode.removeChild(ex);
+  var el=document.createElement('div');
+  el.id='_brResumeOverlay';
+  el.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(26,53,87,0.82);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  el.innerHTML=
+    '<div style="background:#fff;border-radius:14px;padding:2rem 2.2rem;max-width:420px;width:92%;box-shadow:0 8px 40px rgba(0,0,0,0.22);text-align:center;">'+
+    '<div style="font-size:2rem;margin-bottom:0.5rem;">&#128196;</div>'+
+    '<h3 style="margin:0 0 0.4rem;color:#1a3557;font-size:1.15rem;">Previous Session Found</h3>'+
+    '<p style="margin:0 0 0.3rem;color:#2c3e50;font-weight:600;font-size:0.98rem;">'+brLabel+'</p>'+
+    (savedStr ? '<p style="margin:0 0 1.2rem;color:#7f8c8d;font-size:0.85rem;">Last saved: '+savedStr+'</p>' : '<div style="margin-bottom:1.2rem;"></div>')+
+    '<button onclick="_brResumeGo(\'continue\')" style="display:block;width:100%;margin-bottom:0.6rem;padding:0.65rem 1rem;background:#1a3557;color:#fff;border:none;border-radius:8px;font-size:0.97rem;font-weight:600;cursor:pointer;">&#9654; Continue This Session</button>'+
+    '<button onclick="_brResumeGo(\'switch\')" style="display:block;width:100%;margin-bottom:0.6rem;padding:0.65rem 1rem;background:#2980b9;color:#fff;border:none;border-radius:8px;font-size:0.97rem;font-weight:600;cursor:pointer;">&#128260; Open a Different Branch</button>'+
+    '<button onclick="_brResumeGo(\'new\')" style="display:block;width:100%;padding:0.65rem 1rem;background:#f4f6f9;color:#1a3557;border:1.5px solid #dde2ea;border-radius:8px;font-size:0.97rem;font-weight:600;cursor:pointer;">&#43; Start New Report</button>'+
+    '</div>';
+  document.body.appendChild(el);
+}
+
+function _brResumeGo(choice){
+  var el=document.getElementById('_brResumeOverlay');
+  if(el) el.parentNode.removeChild(el);
+  if(choice==='continue'){
+    _startRestore();
+  } else if(choice==='switch'){
+    _startRestore();
+    setTimeout(function(){ if(typeof _brSwitcherShow==='function') _brSwitcherShow(); }, 800);
+  } else {
+    _performFullClear();
+    try{ idbSet(AS_KEY, null); }catch(e){}
+    try{ idbSet(VH_KEY, []); }catch(e){}
+    try{ localStorage.removeItem(AS_KEY); }catch(e){}
+    _brPickerNewReportMode = true;
+    _brPickerShow();
+  }
 }
 
 function _brPickerShow(){
