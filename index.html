@@ -6993,7 +6993,14 @@ function doClear(){
 
 function doNewReport(){
   if(!confirm('Start a new blank report? All current data will be cleared.')) return;
-
+  _performFullClear();
+  try{ idbSet(AS_KEY, null); }catch(e){}
+  try{ idbSet(VH_KEY, []); }catch(e){}
+  try{ localStorage.removeItem(AS_KEY); }catch(e){}
+  _brPickerNewReportMode = true;
+  _brPickerShow();
+}
+function _doNewReportAfterBranch(){
   // Ask whether this is the branch's first audit or a returning audit.
   // The answer drives firstTimeAudit flag AND the starting page.
   var el = document.createElement('div');
@@ -29974,10 +29981,35 @@ function _adminBranchSaveToCloud(){
 // BRANCH PICKER — shown to auditors after login
 // ============================================================
 var _brPickerBranch = null; // branch selected in picker
+var _brPickerNewReportMode = false; // true when opened from File > New Report
 
 function _brPickerCheck(userObj){
   if(userObj.role==='viewer'){ _startRestore(); return; }
-  _brPickerShow();
+  // If auditor has a previous session saved, go straight to main screen.
+  // Show the picker only for a brand-new auditor with no saved data.
+  function _hasSavedSession(cb){
+    if(_idbReady){
+      idbGet(AS_KEY, null, function(autoSaved){
+        if(autoSaved && autoSaved._autoSavedAt){ cb(true); return; }
+        idbGet(VH_KEY, [], function(sessions){
+          cb(!!(sessions && sessions.length));
+        });
+      });
+    } else {
+      _idbQueue.push(function(){
+        idbGet(AS_KEY, null, function(autoSaved){
+          if(autoSaved && autoSaved._autoSavedAt){ cb(true); return; }
+          idbGet(VH_KEY, [], function(sessions){
+            cb(!!(sessions && sessions.length));
+          });
+        });
+      });
+    }
+  }
+  _hasSavedSession(function(hasSaved){
+    if(hasSaved){ _startRestore(); }
+    else { _brPickerShow(); }
+  });
 }
 
 function _brPickerShow(){
@@ -30135,12 +30167,18 @@ function _brPickerLoadSession(path, sha, audName){
 
 function _brPickerStartNew(){
   if(_brPickerBranch) _actLog('branch_open','Code: '+(_brPickerBranch.code||'')+' | Name: '+(_brPickerBranch.name||''));
+  var newRptMode = _brPickerNewReportMode;
+  _brPickerNewReportMode = false;
   _brPickerDismiss();
-  _startRestore();
-  setTimeout(function(){
-    if(typeof _rvRestoreReopenBar==='function') _rvRestoreReopenBar();
-    if(typeof _cgAutoRestore==='function') _cgAutoRestore();
-  }, 1200);
+  if(newRptMode){
+    _doNewReportAfterBranch();
+  } else {
+    _startRestore();
+    setTimeout(function(){
+      if(typeof _rvRestoreReopenBar==='function') _rvRestoreReopenBar();
+      if(typeof _cgAutoRestore==='function') _cgAutoRestore();
+    }, 1200);
+  }
 }
 
 function _brPickerCancelDetail(){
@@ -30166,6 +30204,7 @@ function _brPickerDismiss(){
 }
 
 function _brPickerClose(){
+  _brPickerNewReportMode = false;
   _brPickerDismiss();
   _startRestore();
   setTimeout(function(){
