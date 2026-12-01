@@ -839,7 +839,7 @@ function pwCheck(){
       err.textContent='Cloud not configured. Use shared login (leave username blank) or configure Cloud Settings first.';
       return;
     }
-    var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
+    var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SYS_ROOT+'/_system/users.json';
     fetch(url,{headers:{'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'}})
     .then(function(r){ return r.json(); })
     .then(function(f){
@@ -2134,7 +2134,8 @@ initBranchDataLists();
 var _BRANCH_DB_KEY = '_BRAINS_BRANCH_DB';
 // DEV uses a separate sessions folder so DEV and LIVE cloud data never mix
 var _SESSIONS_ROOT = 'sessions-dev';
-var _BRANCH_CLOUD_PATH = _SESSIONS_ROOT+'/_system/branches.json';
+var _SYS_ROOT = 'sessions'; // shared system files (users.json, branches.json) — always sessions/ in both DEV and LIVE
+var _BRANCH_CLOUD_PATH = _SYS_ROOT+'/_system/branches.json';
 
 function _branchDbGet(){
   try{ var v=localStorage.getItem(_BRANCH_DB_KEY); if(v){ var arr=JSON.parse(v); if(Array.isArray(arr)&&arr.length) return arr; } }catch(e){}
@@ -29545,7 +29546,7 @@ function _apLinkLoadUsers(){
     if(hintEl) hintEl.textContent='Cloud Setup not complete — user list unavailable.';
     return;
   }
-  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SYS_ROOT+'/_system/users.json';
   fetch(url,{headers:{'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'}})
   .then(function(r){ return r.json(); })
   .then(function(f){
@@ -29598,7 +29599,7 @@ function _adminGenLink(){
   var token=tokenOverride||cfg.token||'';
   if(!hideToken&&!token){ toast('No token available. Enter a token or check Cloud Setup.'); return; }
   // Validate name against users list
-  var url2='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
+  var url2='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SYS_ROOT+'/_system/users.json';
   fetch(url2,{headers:{'Authorization':'token '+token,'Accept':'application/vnd.github.v3+json'}})
   .then(function(r){ return r.json(); })
   .then(function(f){
@@ -30955,7 +30956,7 @@ function _adminRunSystemChecks(){
             var users; try{ users=JSON.parse(_csB64Dec(res2.d.content)); }catch(e){ users=null; }
             liveDiv2.innerHTML+='<div style="color:#1a6030">&#9989; User list accessible: <strong>'+(users?users.length+' user(s)':'file exists but could not parse')+'</strong></div>';
           } else if(res2.d&&res2.d.message==='Not Found'){
-            liveDiv2.innerHTML+='<div style="color:#e67e22">&#9888; User list not found ('+_SESSIONS_ROOT+'/_system/users.json). Click + Add User to create it.</div>';
+            liveDiv2.innerHTML+='<div style="color:#e67e22">&#9888; User list not found ('+_SYS_ROOT+'/_system/users.json). Click + Add User to create it.</div>';
           } else {
             liveDiv2.innerHTML+='<div style="color:#c0392b">&#10060; User list error: '+(res2.d&&res2.d.message?esc(res2.d.message):'unknown')+'</div>';
           }
@@ -31366,7 +31367,7 @@ function _csMergeAlertDismiss(){
 }
 
 // ── User Management ──────────────────────────────────────────────────────────
-var _UM_PATH = _SESSIONS_ROOT+'/_system/users.json';
+var _UM_PATH = _SYS_ROOT+'/_system/users.json';
 
 function _umFetchUsers(cb){
   var cfg=_csGetCfg();
