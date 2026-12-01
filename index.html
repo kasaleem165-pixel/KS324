@@ -25432,7 +25432,7 @@ function _csFetchAllSessions(cfg, cb){
   var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
   var base=_csRepoBase(cfg);
   var results=[];
-  fetch(base+'/contents/sessions',{headers:hdrs})
+  fetch(base+'/contents/'+_SESSIONS_ROOT,{headers:hdrs})
   .then(function(r){ return r.json(); })
   .then(function(yearDirs){
     if(!Array.isArray(yearDirs)||!yearDirs.length){ cb([]); return; }
@@ -27755,7 +27755,8 @@ function _supShowDashboard(){
   var h='<div style="background:#1a3a5c;color:#fff;padding:0 20px;display:flex;align-items:center;gap:14px;height:52px;flex-shrink:0;box-shadow:0 2px 8px rgba(0,0,0,.25)">';
   h+='<div style="font-family:Merriweather,serif;font-size:18px;font-weight:700;letter-spacing:4px;color:#fff">BRAINS</div>';
   h+='<div style="width:1px;height:24px;background:rgba(255,255,255,.2)"></div>';
-  h+='<div style="font-size:12px;font-weight:700;color:#c9962a;text-transform:uppercase;letter-spacing:.8px">'+(isHO?'HO':'RO')+' Supervisor Dashboard</div>';
+  var _supDashLabel=(role==='ho_supervisor'?'HO':role==='roc_supervisor'?'ROC':role==='ron_supervisor'?'RON':role==='ros_supervisor'?'ROS':'RO')+' Supervisor Dashboard';
+  h+='<div style="font-size:12px;font-weight:700;color:#c9962a;text-transform:uppercase;letter-spacing:.8px">'+_supDashLabel+'</div>';
   h+='<div id="_supRegionBadge" style="font-size:11px;color:rgba(255,255,255,.7);background:rgba(255,255,255,.1);padding:3px 10px;border-radius:10px;display:none"></div>';
   h+='<div style="flex:1"></div>';
   // Summary chips — filled after load
@@ -27810,6 +27811,21 @@ function _supSetTab(tab){
   if(_supSessionCache) _supRender(_supSessionCache.sessions, _supSessionCache.reviews);
 }
 
+// Returns allowed region string for a supervisor role; '' = no restriction (HO, legacy)
+function _supGetRegionForRole(role){
+  if(role==='roc_supervisor') return 'Center';
+  if(role==='ron_supervisor') return 'North';
+  if(role==='ros_supervisor') return 'South';
+  return '';
+}
+// Returns the region for a branch code from BSS_BRANCHES
+function _branchRegionByCode(brcode){
+  if(!brcode) return '';
+  for(var _bri=0;_bri<BSS_BRANCHES.length;_bri++){
+    if((BSS_BRANCHES[_bri].code||'')===(brcode||'')) return BSS_BRANCHES[_bri].region||'';
+  }
+  return '';
+}
 function _supLoadData(){
   var cfg=_csGetCfg();
   if(!cfg.token||!cfg.owner||!cfg.repo){
@@ -27818,20 +27834,13 @@ function _supLoadData(){
   }
   var u=_umGetCurrentUser();
   _supRegionFilter='';
-  // Fetch supervisor's region from users.json (if a named user account)
   function doFetch(region){
     _supRegionFilter=region||'';
-    // Update region badge in header
     var badge=document.getElementById('_supRegionBadge');
     if(badge){
-      if(region){
-        badge.textContent='Region: '+region;
-        badge.style.display='block';
-      } else {
-        badge.style.display='none';
-      }
+      if(region){ badge.textContent='Region: '+region; badge.style.display='block'; }
+      else { badge.style.display='none'; }
     }
-    // Fetch sessions and reviews in parallel
     var sessions=null, reviews={}, done=0;
     function finish(){
       done++;
@@ -27848,19 +27857,8 @@ function _supLoadData(){
       finish();
     });
   }
-  // Try to get region from user record; fall back to no filter
-  if(u&&u.username&&u.username!=='ro_supervisor'&&u.username!=='ho_supervisor'){
-    _umFetchUsers(function(users,err){
-      if(err||!users){ doFetch(''); return; }
-      var found=null;
-      for(var i=0;i<users.length;i++){
-        if((users[i].username||'').toLowerCase()===(u.username||'').toLowerCase()){ found=users[i]; break; }
-      }
-      doFetch(found&&found.region?found.region:'');
-    });
-  } else {
-    doFetch('');
-  }
+  // Region is derived from role — no network call needed
+  doFetch(_supGetRegionForRole(u&&u.role||''));
 }
 
 function _supFetchAllReviews(cfg, cb){
@@ -27935,10 +27933,14 @@ function _supSessionRegion(reviewKey, reviews){
 }
 
 function _supInRegion(reviewKey, reviews){
-  // Returns true if this branch is in the supervisor's region (or filter is off)
   if(!_supRegionFilter) return true;
   var region=_supSessionRegion(reviewKey, reviews);
-  if(!region) return true; // unknown region — include by default (can't filter)
+  if(!region){
+    // Fall back: extract branch code from reviewKey (format: year_brcode_brname)
+    var _rk=reviewKey.split('_');
+    region=_rk.length>=2?_branchRegionByCode(_rk[1]):'';
+  }
+  if(!region) return false; // unknown region — exclude when region filter is active
   return region.toLowerCase()===_supRegionFilter.toLowerCase();
 }
 
