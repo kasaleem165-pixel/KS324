@@ -729,6 +729,9 @@ function _umIsAdmin(){
   var u=_umGetCurrentUser(); return u.role==='administrator';
 }
 
+// Returns true for any RO-level supervisor role (ROC / ROS / RON + legacy ro_supervisor)
+function _isROSup(r){ return r==='roc_supervisor'||r==='ros_supervisor'||r==='ron_supervisor'||r==='ro_supervisor'; }
+
 function _pwGrantAccess(userObj){
   // userObj: {role, name, username}
   try{
@@ -753,10 +756,10 @@ function _pwGrantAccess(userObj){
     // Supervisors and admins never need to resume an audit session
     _actLog('login', 'Role: '+(userObj.role||'unknown')+' | Name: '+(userObj.name||userObj.username||'unknown'));
     _actStartTimer();
-    var isSupervisorOrAdmin=(userObj.role==='ro_supervisor'||userObj.role==='ho_supervisor'||userObj.role==='supervisor'||userObj.role==='administrator');
+    var isSupervisorOrAdmin=(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'||userObj.role==='administrator');
     if(!isSupervisorOrAdmin){ _brPickerCheck(userObj); }
     // Auto-launch supervisor dashboard for supervisor roles
-    if(userObj.role==='ro_supervisor'||userObj.role==='ho_supervisor'||userObj.role==='supervisor'){
+    if(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'){
       setTimeout(_supShowDashboard, 400);
       // Check notifications for supervisors across ALL possible slugs:
       // 1. cfg.auditor (Cloud Settings name, e.g. 'kamran_saleem')
@@ -771,6 +774,9 @@ function _pwGrantAccess(userObj){
         if(cfg2.auditor) slugsToCheck[_csAuditorSlug(cfg2)]=true;
         if(userObj.name) slugsToCheck[_csAuditorSlug({auditor:userObj.name})]=true;
         if(userObj.username) slugsToCheck[_csAuditorSlug({auditor:userObj.username})]=true;
+        slugsToCheck['roc_supervisor']=true;
+        slugsToCheck['ros_supervisor']=true;
+        slugsToCheck['ron_supervisor']=true;
         slugsToCheck['ro_supervisor']=true;
         slugsToCheck['ho_supervisor']=true;
         Object.keys(slugsToCheck).forEach(function(slug){
@@ -867,7 +873,7 @@ function pwCheck(){
   // Built-in RO Supervisor account
   var _defROSup='RO@S&A2026';
   var _curROSup=''; try{_curROSup=localStorage.getItem('sa_pw_ro')||_defROSup;}catch(e){_curROSup=_defROSup;}
-  if(v===_curROSup){ _pwGrantAccess({role:'ro_supervisor',name:'RO Supervisor',username:'ro_supervisor'}); return; }
+  if(v===_curROSup){ _pwGrantAccess({role:'roc_supervisor',name:'ROC Supervisor',username:'roc_supervisor'}); return; }
 
   // Built-in Auditor account
   var _defUser='S&A-BA2026';
@@ -974,7 +980,7 @@ function _userRole(){
   try{ var cu=JSON.parse(sessionStorage.getItem('sa_current_user')||'null'); if(cu&&cu.role) return cu.role; }catch(e){}
   return window._hoAuthed?'administrator':'auditor';
 }
-function _canSendHO(){ var r=_userRole(); return r==='administrator'||r==='ro_supervisor'||r==='ho_supervisor'; }
+function _canSendHO(){ var r=_userRole(); return r==='administrator'||_isROSup(r)||r==='ho_supervisor'; }
 function _canIssue(){  var r=_userRole(); return r==='administrator'; }
 // Returns true and shows a message if the current user is a Viewer (tester) — blocks destructive admin actions
 function _viewerBlocked(){
@@ -1011,7 +1017,7 @@ function _applyRoleUI(){
     return;
   }
 
-  var isRO = r === 'ro_supervisor';
+  var isRO = _isROSup(r);
   var isHO = r === 'ho_supervisor';
 
   // Both supervisors: hide Build, Distribute, Tools, Admin tabs
@@ -2585,7 +2591,7 @@ function _doAutoRestore(sessions, autoSaved){
   // Supervisors and admins never restore an audit session
   try{
     var _cu=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}');
-    if(_cu.role==='ro_supervisor'||_cu.role==='ho_supervisor'||_cu.role==='supervisor'||_cu.role==='administrator'){ updateStageBadge(); showPrompt(); return; }
+    if(_isROSup(_cu.role)||_cu.role==='ho_supervisor'||_cu.role==='supervisor'||_cu.role==='administrator'){ updateStageBadge(); showPrompt(); return; }
   }catch(e){}
   var manualLatest = null;
   if(sessions && sessions.length){
@@ -6652,7 +6658,7 @@ function _updatePendingDatabankBadge(){
 
 function _updateCustomObsBadge(){
   var r=_userRole();
-  var isSup=(r==='ro_supervisor'||r==='ho_supervisor');
+  var isSup=(_isROSup(r)||r==='ho_supervisor');
   var badge=document.getElementById('rev-custobs-badge');
   if(!badge||!isSup) return;
   var isHO=(r==='ho_supervisor');
@@ -6672,7 +6678,7 @@ function _updateCustomObsBadge(){
 
 function showCustomObsReviewModal(){
   var r=_userRole();
-  var isRO=(r==='ro_supervisor');
+  var isRO=_isROSup(r);
   var isHO=(r==='ho_supervisor');
   if(!isRO&&!isHO){ toast('Supervisor access required.'); return; }
   var roleLabel=isRO?'RO Supervisor':'HO Supervisor';
@@ -18251,7 +18257,9 @@ function _supShowReviewCommentPanel(rv, role, sha){
   // Also fill titles from DB customs if loaded
   if(DB&&DB.customs){ DB.customs.forEach(function(c){ if(c&&c.id&&!obsInfoMap[c.id]) obsInfoMap[c.id]={title:c.title||c.id,num:'',anchorId:'oc-'+c.id}; }); }
 
-  var roleLabel=(rv.supervisorRole==='ho_supervisor'?'HO':'RO')+' Supervisor';
+  var _rvRoleKey=rv.supervisorRole||'';
+  var _rvRoleLbl=_rvRoleKey==='ho_supervisor'?'HO':(_rvRoleKey==='roc_supervisor'?'ROC':(_rvRoleKey==='ros_supervisor'?'ROS':(_rvRoleKey==='ron_supervisor'?'RON':'RO')));
+  var roleLabel=_rvRoleLbl+' Supervisor';
   var decMap={
     'approved':         ['&#10003; Approved',        '#1a6030','#e8f8ee','#1a6030'],
     'changes_requested':['&#9998; Changes Requested', '#7a5500','#fff8e6','#c9962a'],
@@ -26326,9 +26334,12 @@ function _supCheckNotificationsNow(){
     var _su=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}');
     if(_su.name) slugsToCheck[_csAuditorSlug({auditor:_su.name})]=true;
     if(_su.username) slugsToCheck[_csAuditorSlug({auditor:_su.username})]=true;
-    if(_su.role==='ro_supervisor'||_su.role==='supervisor') slugsToCheck['ro_supervisor']=true;
+    if(_isROSup(_su.role)||_su.role==='supervisor'){ slugsToCheck['roc_supervisor']=true; slugsToCheck['ros_supervisor']=true; slugsToCheck['ron_supervisor']=true; slugsToCheck['ro_supervisor']=true; }
     if(_su.role==='ho_supervisor') slugsToCheck['ho_supervisor']=true;
   }catch(e){}
+  slugsToCheck['roc_supervisor']=true;
+  slugsToCheck['ros_supervisor']=true;
+  slugsToCheck['ron_supervisor']=true;
   slugsToCheck['ro_supervisor']=true;
   slugsToCheck['ho_supervisor']=true;
   var slugList=Object.keys(slugsToCheck);
@@ -26542,7 +26553,7 @@ function _rvImportJson(e){
       if(!sess.ts) throw new Error('Invalid session file');
       var meta=sess._rvMeta||{};
       var role=_userRole();
-      var isRO=(role==='ro_supervisor'||role==='administrator');
+      var isRO=(_isROSup(role)||role==='administrator');
       var statusOk=(meta.status==='submitted_to_ro'&&isRO)||(meta.status==='ro_reviewed')||(meta.status==='ro_final');
       if(!statusOk && !meta.status){
         // Plain session JSON — normal import
@@ -27428,7 +27439,7 @@ function _rvApplyFinalApproval(sess){
   if(vrbBtn) vrbBtn.style.display='';
   // Supervisors/admin don't need the auditor-facing banner
   var _roleNow=_userRole();
-  if(_roleNow==='ro_supervisor'||_roleNow==='ho_supervisor'||_roleNow==='administrator'){
+  if(_isROSup(_roleNow)||_roleNow==='ho_supervisor'||_roleNow==='administrator'){
     toast('Final approval JSON loaded.');
     return;
   }
@@ -27457,7 +27468,7 @@ function _rvApplyFinalApproval(sess){
   document.body.appendChild(banner);
   _rvInjectBackButton();
   var _r=_userRole();
-  if(_r==='ro_supervisor'||_r==='administrator'){
+  if(_isROSup(_r)||_r==='administrator'){
     toast('Final Approval loaded. Click "Generate Final Issuance Report" to proceed.');
   } else {
     toast('Final Approval received from RO Supervisor. The RO Supervisor will now generate the Final Issuance Report.');
@@ -27466,7 +27477,7 @@ function _rvApplyFinalApproval(sess){
 
 function _rvLaunchIssuedReport(){
   var r=_userRole();
-  if(r!=='ro_supervisor'&&r!=='administrator'){
+  if(!_isROSup(r)&&r!=='administrator'){
     toast('Only the RO Supervisor can generate the Final Issuance Report.');
     return;
   }
@@ -27491,7 +27502,7 @@ function _emailNotifyRO(cfg, branchDisplay, region){
     var roEmail=''; var roName='';
     for(var i=0;i<users.length;i++){
       var u=users[i];
-      if(u.role!=='ro_supervisor') continue;
+      if(!_isROSup(u.role)) continue;
       var uReg=(u.region||'').toLowerCase();
       if(!uReg||uReg===reg){ roEmail=u.email||''; roName=u.name||u.username||'RO Supervisor'; }
       if(uReg===reg) break;
@@ -29013,7 +29024,7 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       obsComments: obsComments,
       supervisorName: userObj.name||userObj.username||'Supervisor',
       supervisorNotifSlug: supNotifSlug,
-      supervisorRole: userObj.role||'ro_supervisor',
+      supervisorRole: userObj.role||'roc_supervisor',
       reviewedAt: new Date().toISOString(),
       sessionPath: prevData.sessionPath||sessionPath||'',
       submittedBy: prevData.submittedBy||origSubmittedBy||'',
@@ -29166,7 +29177,7 @@ function _supNotifyAuditorAmended(reviewData){ _supWriteReviewNotif(reviewData, 
 // Supervisor Dashboard button in toolbar — locked for non-supervisors
 function _supToolbarBtn(){
   var role=(_umGetCurrentUser().role||'');
-  var isSup=(role==='ro_supervisor'||role==='ho_supervisor'||role==='supervisor');
+  var isSup=(_isROSup(role)||role==='ho_supervisor'||role==='supervisor');
   var btn=document.getElementById('_supToolbarBtn');
   if(!btn) return;
   if(isSup){
@@ -29262,8 +29273,8 @@ function _adminRefreshUsers(){
       list.innerHTML='<div style="color:#888;font-size:13px;text-align:center;padding:40px;background:#fff;border-radius:8px;border:1px dashed #c8d8ec">No users yet.<br><small>Click + Add User to create the first account.</small></div>';
       return;
     }
-    var roleLabel={'administrator':'Admin','auditor':'Auditor','ho_supervisor':'HO Supervisor','ro_supervisor':'RO Supervisor','viewer':'Viewer'};
-    var roleColor={'administrator':'#c0392b','auditor':'#1a3a5c','ho_supervisor':'#7b3fa0','ro_supervisor':'#1a6030','viewer':'#888'};
+    var roleLabel={'administrator':'Admin','auditor':'Auditor','ho_supervisor':'HO Sup','roc_supervisor':'ROC Sup','ros_supervisor':'ROS Sup','ron_supervisor':'RON Sup','ro_supervisor':'ROC Sup','viewer':'Viewer'};
+    var roleColor={'administrator':'#c0392b','auditor':'#1a3a5c','ho_supervisor':'#7b3fa0','roc_supervisor':'#1a6030','ros_supervisor':'#1a6030','ron_supervisor':'#1a6030','ro_supervisor':'#1a6030','viewer':'#888'};
     var h='<div style="display:flex;flex-direction:column;gap:7px">';
     users.forEach(function(u,i){
       var rl=roleLabel[u.role]||u.role;
@@ -29315,8 +29326,8 @@ function _adminOpenUserForm(user,idx){
   el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:10000;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
   var inp='width:100%;padding:7px 10px;border:1px solid #c8d8ec;border-radius:5px;font-size:12.5px;font-family:Inter,sans-serif;box-sizing:border-box';
   var lbl='font-size:11px;font-weight:700;color:#2a4060;display:block;margin-bottom:3px;margin-top:10px';
-  var roleOpts=['auditor','ro_supervisor','ho_supervisor','administrator','viewer'];
-  var roleLabels={'auditor':'Auditor','ro_supervisor':'RO Supervisor','ho_supervisor':'HO Supervisor','administrator':'Administrator','viewer':'Viewer'};
+  var roleOpts=['auditor','roc_supervisor','ros_supervisor','ron_supervisor','ho_supervisor','administrator','viewer'];
+  var roleLabels={'auditor':'Auditor','roc_supervisor':'ROC Supervisor','ros_supervisor':'ROS Supervisor','ron_supervisor':'RON Supervisor','ro_supervisor':'ROC Supervisor','ho_supervisor':'HO Supervisor','administrator':'Administrator','viewer':'Viewer'};
   var roleOptsHtml='';
   roleOpts.forEach(function(r){
     var sel=(isEdit&&user.role===r)?' selected':'(!isEdit&&r===\'auditor\'?\' selected\':\'\')';
@@ -31263,7 +31274,7 @@ setInterval(function(){
   try{
     var _su3=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}');
     var role3=_su3.role||'';
-    var isSup3=(role3==='ro_supervisor'||role3==='ho_supervisor'||role3==='supervisor');
+    var isSup3=(_isROSup(role3)||role3==='ho_supervisor'||role3==='supervisor');
     if(isSup3){
       // Supervisors: check all possible slugs (Cloud Settings name, session name, username)
       var slugs3={};
@@ -31400,8 +31411,8 @@ function _umRefreshList(){
       list.innerHTML='<div style="color:#888;font-size:13px;text-align:center;padding:30px">No users yet.<br><small>Click + Add User to create the first account.</small></div>';
       return;
     }
-    var roleLabel={'administrator':'Admin','auditor':'Auditor','supervisor':'Supervisor','ho_supervisor':'HO Supervisor','ro_supervisor':'RO Supervisor','viewer':'Viewer'};
-    var roleColor={'administrator':'#c0392b','auditor':'#1a3a5c','supervisor':'#1a6030','ho_supervisor':'#7b3fa0','ro_supervisor':'#1a6030','viewer':'#888'};
+    var roleLabel={'administrator':'Admin','auditor':'Auditor','supervisor':'Supervisor','ho_supervisor':'HO Supervisor','roc_supervisor':'ROC Supervisor','ros_supervisor':'ROS Supervisor','ron_supervisor':'RON Supervisor','ro_supervisor':'ROC Supervisor','viewer':'Viewer'};
+    var roleColor={'administrator':'#c0392b','auditor':'#1a3a5c','supervisor':'#1a6030','ho_supervisor':'#7b3fa0','roc_supervisor':'#1a6030','ros_supervisor':'#1a6030','ron_supervisor':'#1a6030','ro_supervisor':'#1a6030','viewer':'#888'};
     var h='';
     users.forEach(function(u,i){
       var rl=roleLabel[u.role]||u.role;
@@ -31439,8 +31450,8 @@ function _umOpenUserForm(user, idx){
   var inp='width:100%;padding:7px 10px;border:1px solid #c8d8ec;border-radius:5px;font-size:13px;font-family:Inter,sans-serif;box-sizing:border-box';
   var lbl='font-size:11.5px;font-weight:700;color:#2a4060;display:block;margin-bottom:4px';
   var row='margin-bottom:12px';
-  var roles=['auditor','supervisor','ho_supervisor','ro_supervisor','administrator','viewer'];
-  var roleNames={'auditor':'Auditor','supervisor':'Supervisor','ho_supervisor':'HO Supervisor','ro_supervisor':'RO Supervisor','administrator':'Administrator','viewer':'Viewer (Read-only)'};
+  var roles=['auditor','supervisor','ho_supervisor','roc_supervisor','ros_supervisor','ron_supervisor','administrator','viewer'];
+  var roleNames={'auditor':'Auditor','supervisor':'Supervisor','ho_supervisor':'HO Supervisor','roc_supervisor':'ROC Supervisor','ros_supervisor':'ROS Supervisor','ron_supervisor':'RON Supervisor','ro_supervisor':'ROC Supervisor','administrator':'Administrator','viewer':'Viewer (Read-only)'};
   var ropts='';
   roles.forEach(function(r){
     ropts+='<option value="'+r+'"'+(isEdit&&user.role===r?' selected':(!isEdit&&r==='auditor'?' selected':''))+'>'+roleNames[r]+'</option>';
