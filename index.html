@@ -833,7 +833,7 @@ function pwCheck(){
       err.textContent='Cloud not configured. Use shared login (leave username blank) or configure Cloud Settings first.';
       return;
     }
-    var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/_system/users.json';
+    var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
     fetch(url,{headers:{'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'}})
     .then(function(r){ return r.json(); })
     .then(function(f){
@@ -2110,7 +2110,9 @@ initBranchDataLists();
 // BRANCH DB — cloud-synced branch list (Admin-managed)
 // ============================================================
 var _BRANCH_DB_KEY = '_BRAINS_BRANCH_DB';
-var _BRANCH_CLOUD_PATH = 'sessions/_system/branches.json';
+// DEV uses a separate sessions folder so DEV and LIVE cloud data never mix
+var _SESSIONS_ROOT = 'sessions-dev';
+var _BRANCH_CLOUD_PATH = _SESSIONS_ROOT+'/_system/branches.json';
 
 function _branchDbGet(){
   try{ var v=localStorage.getItem(_BRANCH_DB_KEY); if(v){ var arr=JSON.parse(v); if(Array.isArray(arr)&&arr.length) return arr; } }catch(e){}
@@ -14284,7 +14286,7 @@ function _issueMarkAndSave(){
 function _issueWriteIndex(cfg, H, now){
   var slug=_csAuditorSlug(cfg);
   var year=_csAuditYear(cfg)||new Date().getFullYear()+'';
-  var path='sessions/_system/issued_'+slug+'.json';
+  var path=_SESSIONS_ROOT+'/_system/issued_'+slug+'.json';
   var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
   var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json','Content-Type':'application/json'};
   var entry={
@@ -17813,7 +17815,7 @@ function _supCreateReviewRequest(role, sess){
   var audSlug=_csAuditorSlug(cfg);
   var reviewKey=year+'_'+brFolder;
   var branchDisplay=(H.brname||brFolder).replace(/_/g,' ');
-  var sessionPath='sessions/'+year+'/'+brFolder+'/'+audSlug+'.json';
+  var sessionPath=_SESSIONS_ROOT+'/'+year+'/'+brFolder+'/'+audSlug+'.json';
 
   var reviewData={
     reviewKey: reviewKey,
@@ -20383,7 +20385,7 @@ function _AT_saveTrailSnapshot(cfg,reviewKey,reviewData,replyData){
     var _rkYear=_rkParts[0]||'';
     var _rkBrFolder=reviewKey.replace(_rkYear+'_','');
     var _audSlug=(reviewData.submittedBy).replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
-    sessPath='sessions/'+_audSlug+'/'+_rkBrFolder+'.json';
+    sessPath=_SESSIONS_ROOT+'/'+_audSlug+'/'+_rkBrFolder+'.json';
   }
 
   // First: pull titles from in-memory viewer session (already has full obsLookup with customs)
@@ -20473,7 +20475,7 @@ function _AT_doLiveTrail(cfg,reviewKey,listEl,branchEl){
       var _rkYear=_rkParts[0]||'';
       var _rkBrFolder=reviewKey.replace(_rkYear+'_','');
       var _audSlug=(rv.submittedBy).replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
-      sessPath='sessions/'+_rkYear+'/'+_rkBrFolder+'/'+_audSlug+'.json';
+      sessPath=_SESSIONS_ROOT+'/'+_rkYear+'/'+_rkBrFolder+'/'+_audSlug+'.json';
     }
     var sessProm=sessPath
       ? fetch(_csRepoBase(cfg)+'/contents/'+sessPath,{headers:_csHdrs(cfg)}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})
@@ -25281,7 +25283,7 @@ function _csSessionPath(cfg){
   var year=_csAuditYear(cfg);
   var brFolder=_csBranchFolder();
   var audSlug=_csAuditorSlug(cfg);
-  return 'sessions/'+year+'/'+brFolder+'/'+audSlug+'.json';
+  return _SESSIONS_ROOT+'/'+year+'/'+brFolder+'/'+audSlug+'.json';
 }
 function _csB64Enc(str){
   return btoa(unescape(encodeURIComponent(str)));
@@ -26041,7 +26043,7 @@ function _csUploadSessionFileRead(evt){
       sess._loadedFromAt=new Date().toISOString();
       sess._loadedByName=cfg.auditor;
     }
-    var path='sessions/'+year+'/'+brFolder+'/'+audSlug+'.json';
+    var path=_SESSIONS_ROOT+'/'+year+'/'+brFolder+'/'+audSlug+'.json';
     var brDisplay=brFolder.replace(/_/g,' ');
     // Show preview card modal instead of plain confirm
     _csShowUploadPreview({
@@ -27479,7 +27481,7 @@ function _rvLaunchIssuedReport(){
 /* HO ISSUANCE NOTIFICATION                                                    */
 /* ─────────────────────────────────────────────────────────────────────────── */
 
-var _HO_NOTIF_PATH = 'sessions/_system/ho_notifications.json';
+var _HO_NOTIF_PATH = _SESSIONS_ROOT+'/_system/ho_notifications.json';
 
 // ── Email RO Supervisor when auditor submits for review ───────────────────────
 function _emailNotifyRO(cfg, branchDisplay, region){
@@ -29516,7 +29518,7 @@ function _apLinkLoadUsers(){
     if(hintEl) hintEl.textContent='Cloud Setup not complete — user list unavailable.';
     return;
   }
-  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/_system/users.json';
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
   fetch(url,{headers:{'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'}})
   .then(function(r){ return r.json(); })
   .then(function(f){
@@ -29569,7 +29571,7 @@ function _adminGenLink(){
   var token=tokenOverride||cfg.token||'';
   if(!hideToken&&!token){ toast('No token available. Enter a token or check Cloud Setup.'); return; }
   // Validate name against users list
-  var url2='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/_system/users.json';
+  var url2='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system/users.json';
   fetch(url2,{headers:{'Authorization':'token '+token,'Accept':'application/vnd.github.v3+json'}})
   .then(function(r){ return r.json(); })
   .then(function(f){
@@ -30152,7 +30154,7 @@ function _brPickerCheckCloud(b){
   }
   var folderName=b.code+'_'+b.name.replace(/[^a-zA-Z0-9]+/g,'_').replace(/_+/g,'_').substring(0,25);
   var year=cfg.auditYear||(new Date().getFullYear()+'');
-  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/'+year+'/'+folderName;
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/'+year+'/'+folderName;
   fetch(url,{headers:{'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'}})
   .then(function(r){ if(r.status===404){ return null; } return r.json(); })
   .then(function(files){
@@ -30310,12 +30312,12 @@ function _brSwFetch(cfg){
   var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
   // Fetch issued index + current year sessions in parallel
   var issuedIndex=[];
-  var issuedUrl=base+'/contents/sessions/_system/issued_'+mySlug+'.json';
+  var issuedUrl=base+'/contents/'+_SESSIONS_ROOT+'/_system/issued_'+mySlug+'.json';
   var indexPromise=fetch(issuedUrl,{headers:hdrs})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(d){ if(d&&d.content){ try{ issuedIndex=JSON.parse(_csB64Dec(d.content.replace(/\s/g,'')))||[]; }catch(e){} } })
     .catch(function(){});
-  var sessionsPromise=fetch(base+'/contents/sessions/'+year,{headers:hdrs})
+  var sessionsPromise=fetch(base+'/contents/'+_SESSIONS_ROOT+'/'+year,{headers:hdrs})
   .then(function(r){ if(r.status===404){ return null; } return r.json(); })
   .then(function(dirs){
     if(!dirs||!Array.isArray(dirs)||!dirs.length) return [];
@@ -30602,7 +30604,7 @@ function _alLoadCloud(){
   if(!cfg.token||!cfg.owner||!cfg.repo){ alert('Cloud not configured. Set up Cloud Settings first.'); return; }
   var st=document.getElementById('_alStatus');
   if(st) st.textContent='Fetching activity log files from cloud...';
-  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/_system';
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+_SESSIONS_ROOT+'/_system';
   var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
   fetch(url,{headers:hdrs})
   .then(function(r){ return r.ok?r.json():[]; })
@@ -30697,7 +30699,7 @@ function _actFlush(opts){
   // Clear queue immediately — re-queue on failure
   try{ localStorage.removeItem(_ACT_QUEUE_KEY); }catch(e){}
   var slug=_csAuditorSlug(cfg);
-  var path='sessions/_system/activity_'+slug+'.json';
+  var path=_SESSIONS_ROOT+'/_system/activity_'+slug+'.json';
   var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
   var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json','Content-Type':'application/json'};
   fetch(url,{headers:hdrs})
@@ -30926,7 +30928,7 @@ function _adminRunSystemChecks(){
             var users; try{ users=JSON.parse(_csB64Dec(res2.d.content)); }catch(e){ users=null; }
             liveDiv2.innerHTML+='<div style="color:#1a6030">&#9989; User list accessible: <strong>'+(users?users.length+' user(s)':'file exists but could not parse')+'</strong></div>';
           } else if(res2.d&&res2.d.message==='Not Found'){
-            liveDiv2.innerHTML+='<div style="color:#e67e22">&#9888; User list not found (sessions/_system/users.json). Click + Add User to create it.</div>';
+            liveDiv2.innerHTML+='<div style="color:#e67e22">&#9888; User list not found ('+_SESSIONS_ROOT+'/_system/users.json). Click + Add User to create it.</div>';
           } else {
             liveDiv2.innerHTML+='<div style="color:#c0392b">&#10060; User list error: '+(res2.d&&res2.d.message?esc(res2.d.message):'unknown')+'</div>';
           }
@@ -31337,7 +31339,7 @@ function _csMergeAlertDismiss(){
 }
 
 // ── User Management ──────────────────────────────────────────────────────────
-var _UM_PATH = 'sessions/_system/users.json';
+var _UM_PATH = _SESSIONS_ROOT+'/_system/users.json';
 
 function _umFetchUsers(cb){
   var cfg=_csGetCfg();
@@ -31544,7 +31546,7 @@ var _lkPending = false;// prevent concurrent writes
 
 function _lkLockPath(){
   var cfg=_csGetCfg();
-  return 'sessions/'+_csAuditYear(cfg)+'/'+_csBranchFolder()+'/locks.json';
+  return _SESSIONS_ROOT+'/'+_csAuditYear(cfg)+'/'+_csBranchFolder()+'/locks.json';
 }
 
 function _lkMySlug(){
