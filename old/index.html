@@ -16952,11 +16952,6 @@ function ra_scoreCategory(catName,rpt1,rpt2,allParsed,currentCatMap,hasCurrentAu
 
 function generateReviewerHtml(role){
   if(!_guardSaved()) return;
-  // DIAGNOSTIC — temporary (banner injected into generated file)
-  var _diagRepLen=obsOrder.repeated.length;
-  var _diagNewLen=obsOrder.new.length;
-  var _diagRepIds=obsOrder.repeated.slice(0,10).join(', ')+(obsOrder.repeated.length>10?' ...':'');
-  var _diagBanner='<div id="brains-diag" style="background:#ff0;color:#000;padding:12px 16px;font-weight:bold;font-size:13px;border:3px solid red;position:sticky;top:0;z-index:9999">DIAGNOSTIC (remove after testing) | obsOrder.repeated='+_diagRepLen+' obs | obsOrder.new='+_diagNewLen+' obs'+((_diagRepLen>0)?' | Repeated IDs: '+_diagRepIds:' | No repeated obs (correct for first-audit)')+' | obsTypeMap keys='+Object.keys(obsTypeMap).length+'</div>';
   // Collect current observation data with edits applied
   var allObs = [];
   var dbObs  = _getSelObs(selIds);
@@ -17075,7 +17070,7 @@ function generateReviewerHtml(role){
   rv+='.cr-btn-more{padding:4px 10px;background:#e74c3c;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit}\n';
   rv+='.cr-status-badge{display:inline-block;padding:3px 9px;border-radius:10px;font-size:10px;font-weight:700}\n';
   rv+='.cr-footer{padding:12px 16px;background:#f8fafc;border-top:2px solid #1a3a5c;display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n';
-  rv+='</style>\n</head>\n<body>\n'+_diagBanner+'\n<div id="wrap">\n';
+  rv+='</style>\n</head>\n<body>\n<div id="wrap">\n';
 
   // ── Header ────────────────────────────────────────────────────────────
   rv+='<div class="hdr">';
@@ -17245,6 +17240,11 @@ function generateReviewerHtml(role){
   }
 
   // ── Observation cards — split into Repeated / New sections ───────────
+  // If obsOrder is empty (session restored from cloud without renderRpt() running),
+  // populate it now so the section structure matches what BRAINS would show.
+  if(!obsOrder.repeated.length&&!obsOrder.new.length&&typeof _obsOrderSync==='function'){
+    _obsOrderSync(allObs);
+  }
   // Use getObsReportLabels() so numbering matches the BRAINS report exactly.
   // Use obsOrder for section assignment — consistent with getObsReportLabels().
   var _rvRptLabels=(typeof getObsReportLabels==='function')?getObsReportLabels():{};
@@ -17253,9 +17253,10 @@ function generateReviewerHtml(role){
   var repObs=[],newObs=[];
   for(var _roi=0;_roi<obsOrder.repeated.length;_roi++){var _ro=_rvAllObsById[obsOrder.repeated[_roi]];if(_ro)repObs.push(_ro);}
   for(var _noi=0;_noi<obsOrder.new.length;_noi++){var _no=_rvAllObsById[obsOrder.new[_noi]];if(_no)newObs.push(_no);}
-  // Safety net: obs not in obsOrder
+  // Safety net: obs still not in obsOrder → treat as New (never use obsTypeMap here,
+  // which may disagree with obsOrder and create a spurious Repeated section).
   var _rvSeen={};for(var _rsi=0;_rsi<repObs.length;_rsi++)_rvSeen[repObs[_rsi].id]=1;for(var _nsi=0;_nsi<newObs.length;_nsi++)_rvSeen[newObs[_nsi].id]=1;
-  for(var _sni=0;_sni<allObs.length;_sni++){var _sno=allObs[_sni];if(_rvSeen[_sno.id])continue;var _snt=(obsTypeMap[_sno.id]||'New').toLowerCase();if(_snt==='repeated')repObs.push(_sno);else newObs.push(_sno);}
+  for(var _sni=0;_sni<allObs.length;_sni++){var _sno=allObs[_sni];if(_rvSeen[_sno.id])continue;newObs.push(_sno);}
   var orderedObs=[]; // [{obs, secNum, subNum, label}]
   var _srrPfx=0;
   var _repPfx=0,_newPfx=0;
