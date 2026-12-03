@@ -17240,21 +17240,51 @@ function generateReviewerHtml(role){
   }
 
   // ── Observation cards — split into Repeated / New sections ───────────
-  // If obsOrder is empty (session restored from cloud without renderRpt() running),
-  // populate it now so the section structure matches what BRAINS would show.
-  if(!obsOrder.repeated.length&&!obsOrder.new.length&&typeof _obsOrderSync==='function'){
-    _obsOrderSync(allObs);
+  // Determine section arrays using obsOrder (which BRAINS report also uses).
+  // If obsOrder is completely empty (session restored without renderRpt() running),
+  // treat ALL obs as New — never fall back to obsTypeMap, which may have stale
+  // 'Repeated' values causing a spurious Section 1 and wrong '2.x' numbering.
+  var _lRepIds, _lNewIds;
+  if(obsOrder.repeated.length||obsOrder.new.length){
+    _lRepIds=obsOrder.repeated; _lNewIds=obsOrder.new;
+  } else {
+    _lRepIds=[]; _lNewIds=[];
+    for(var _loi=0;_loi<allObs.length;_loi++) _lNewIds.push(allObs[_loi].id);
   }
-  // Use getObsReportLabels() so numbering matches the BRAINS report exactly.
-  // Use obsOrder for section assignment — consistent with getObsReportLabels().
-  var _rvRptLabels=(typeof getObsReportLabels==='function')?getObsReportLabels():{};
+  // Compute labels with the same area-grouping algorithm as getObsReportLabels(),
+  // but against our local section arrays so labels are always consistent.
+  var _rvRptLabels={};
+  var _obsById4Lbl={};
+  var _allBankObs4Lbl=DB&&DB.observations?DB.observations:[];
+  for(var _boi=0;_boi<_allBankObs4Lbl.length;_boi++){_obsById4Lbl[_allBankObs4Lbl[_boi].id]=_allBankObs4Lbl[_boi];}
+  for(var _rki=0;_rki<_retiredObs.length;_rki++){if(!_obsById4Lbl[_retiredObs[_rki].id])_obsById4Lbl[_retiredObs[_rki].id]=_retiredObs[_rki];}
+  for(var _coi=0;_coi<customs.length;_coi++){_obsById4Lbl[customs[_coi].id]=customs[_coi];}
+  for(var _aoi=0;_aoi<allObs.length;_aoi++){_obsById4Lbl[allObs[_aoi].id]=allObs[_aoi];}
+  var _rawSecs=[{ids:_lRepIds},{ids:_lNewIds}];
+  var _lPfxIdx=0;
+  for(var _lsi=0;_lsi<_rawSecs.length;_lsi++){
+    if(!_rawSecs[_lsi].ids||!_rawSecs[_lsi].ids.length) continue;
+    _lPfxIdx++;
+    var _lsids=_rawSecs[_lsi].ids;
+    var _lAOrd=[],_lAGrp={};
+    for(var _lai=0;_lai<_lsids.length;_lai++){
+      var _llid=_lsids[_lai];var _llob=_obsById4Lbl[_llid];if(!_llob)continue;
+      var _llcat=(_llob.category||'Others').trim()||'Others';
+      if(!_lAGrp[_llcat]){_lAOrd.push(_llcat);_lAGrp[_llcat]=[];}
+      _lAGrp[_llcat].push(_llid);
+    }
+    var _lnum=0;
+    for(var _laoi=0;_laoi<_lAOrd.length;_laoi++){
+      var _lgrp=_lAGrp[_lAOrd[_laoi]];
+      for(var _lgoi=0;_lgoi<_lgrp.length;_lgoi++){_lnum++;_rvRptLabels[_lgrp[_lgoi]]=_lPfxIdx+'.'+_lnum;}
+    }
+  }
   var _rvAllObsById={};
   for(var _rvi=0;_rvi<allObs.length;_rvi++) _rvAllObsById[allObs[_rvi].id]=allObs[_rvi];
   var repObs=[],newObs=[];
-  for(var _roi=0;_roi<obsOrder.repeated.length;_roi++){var _ro=_rvAllObsById[obsOrder.repeated[_roi]];if(_ro)repObs.push(_ro);}
-  for(var _noi=0;_noi<obsOrder.new.length;_noi++){var _no=_rvAllObsById[obsOrder.new[_noi]];if(_no)newObs.push(_no);}
-  // Safety net: obs still not in obsOrder → treat as New (never use obsTypeMap here,
-  // which may disagree with obsOrder and create a spurious Repeated section).
+  for(var _roi=0;_roi<_lRepIds.length;_roi++){var _ro=_rvAllObsById[_lRepIds[_roi]];if(_ro)repObs.push(_ro);}
+  for(var _noi=0;_noi<_lNewIds.length;_noi++){var _no=_rvAllObsById[_lNewIds[_noi]];if(_no)newObs.push(_no);}
+  // Safety net: obs not in either section list → treat as New
   var _rvSeen={};for(var _rsi=0;_rsi<repObs.length;_rsi++)_rvSeen[repObs[_rsi].id]=1;for(var _nsi=0;_nsi<newObs.length;_nsi++)_rvSeen[newObs[_nsi].id]=1;
   for(var _sni=0;_sni<allObs.length;_sni++){var _sno=allObs[_sni];if(_rvSeen[_sno.id])continue;newObs.push(_sno);}
   var orderedObs=[]; // [{obs, secNum, subNum, label}]
