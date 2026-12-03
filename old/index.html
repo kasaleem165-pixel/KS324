@@ -26825,6 +26825,24 @@ function _rvShowRoPanel(sess, keepDecisions){
   } else {
     document.body.appendChild(panel);
   }
+  // Restore button visual states + comment values from in-memory decisions (panel reopen case)
+  setTimeout(function(){
+    var _rids=Object.keys(_rvInMemDecisions);
+    for(var _ri=0;_ri<_rids.length;_ri++){
+      var _rid=_rids[_ri];
+      var _rdec=_rvInMemDecisions[_rid];
+      if(_rdec.decision){
+        _rvRoDecide(_rid,_rdec.decision,'obs');
+        var _rcmt=document.getElementById('_rv_cmt_'+_rid);
+        if(_rcmt&&_rdec.comment){_rcmt.value=_rdec.comment;}
+      }
+      if(_rdec.wcDecision){
+        _rvRoDecide(_rid,_rdec.wcDecision,'wc');
+        var _rwcmt=document.getElementById('_rv_wccmt_'+_rid);
+        if(_rwcmt&&_rdec.wcComment){_rwcmt.value=_rdec.wcComment;}
+      }
+    }
+  },0);
 
   _rvInjectBackButton();
   // Inject persistent reopen bar so supervisor can reopen after closing the panel
@@ -26851,7 +26869,9 @@ function _rvRoDecide(obsId, decision, decisionType){
   var cmtKey=isWc?'_rv_wccmt_':'_rv_cmt_';
   var cmtEl=document.getElementById(cmtKey+obsId);
   if(cmtEl){
-    cmtEl.style.display=(decision==='suggestion'||decision==='rejected')?'block':'none';
+    var _showCmt=(decision==='suggestion'||decision==='rejected');
+    cmtEl.style.display=_showCmt?'block':'none';
+    if(!_showCmt){cmtEl.value='';if(!isWc)_rvInMemDecisions[obsId].comment='';else _rvInMemDecisions[obsId].wcComment='';}
     (function(el,id,wc){ el.oninput=function(){ if(wc) _rvInMemDecisions[id].wcComment=el.value; else _rvInMemDecisions[id].comment=el.value; }; })(cmtEl,obsId,isWc);
   }
   // Update button highlight styles
