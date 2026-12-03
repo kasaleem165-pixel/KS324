@@ -9308,10 +9308,12 @@ function downloadSoftCopy(){
   if(!_guardSaved()) return;
 
   var H=getHdrVals();
-  // Build obs lookup
+  // Build obs lookup — include retired obs so they are found by the main obsOrder loop
+  // and get their label from getObsReportLabels() instead of falling through to the safety net.
   var _scObsById={};
   for(var j=0;j<DB.observations.length;j++) _scObsById[DB.observations[j].id]=DB.observations[j];
   for(var k=0;k<customs.length;k++) _scObsById[customs[k].id]=customs[k];
+  for(var _rk=0;_rk<_retiredObs.length;_rk++){if(!_scObsById[_retiredObs[_rk].id])_scObsById[_retiredObs[_rk].id]=_retiredObs[_rk];}
 
   // Use obsOrder (same sequence as main report) to guarantee identical numbering
   var scSections=[
@@ -12183,6 +12185,12 @@ function generateIssuedReport(forROCopy){
   var _irPfx=0;
   if(repeated.length){_irPfx++;assignLabels(repeated,_irPfx);}
   if(newObs.length){_irPfx++;assignLabels(newObs,_irPfx);}
+  // Override with getObsReportLabels() so labels match the BRAINS report screen exactly.
+  // labMap uses buildCatGroupsFor (catOrderByDef) while BRAINS uses getObsReportLabels
+  // (first-appearance category order + all obsOrder entries including unselected gaps).
+  // Safety-net obs not in obsOrder keep their labMap entry as fallback.
+  var _irRptLabels=getObsReportLabels();
+  for(var _irlk in _irRptLabels){if(_irRptLabels.hasOwnProperty(_irlk))labMap[_irlk]=_irRptLabels[_irlk];}
 
   // ── Observation Summary Panel (for review copies only) ───────────────────
   var summaryPanelHtml='';
