@@ -26713,8 +26713,10 @@ function _rvShowRoPanel(sess, keepDecisions){
   h+='</div>';
 
   // ── Instruction bar ───────────────────────────────────────────────────────
-  h+='<div style="padding:9px 16px;background:#fffbf0;font-size:12px;color:#7a5c00;border-bottom:1px solid #f0d88a">';
-  h+='&#9432;&nbsp; Review each observation card below. Where wording was edited, use <strong>Compare Changes</strong> to see what changed. Record your decision on each section, then click <strong>Export Response</strong>.';
+  h+='<div style="padding:9px 16px;background:#fffbf0;font-size:12px;color:#7a5c00;border-bottom:1px solid #f0d88a;display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
+  h+='<span style="flex:1;min-width:200px">&#9432;&nbsp; Review each observation card below. Where wording was edited, use <strong>Compare Changes</strong> to see what changed. Record your decision on each section, then click <strong>Export Response</strong>.</span>';
+  h+='<button onclick="_rvApproveAll(false)" style="padding:5px 14px;border:2px solid #27ae60;border-radius:4px;background:#27ae60;color:#fff;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">&#10003; Approve All</button>';
+  h+='<button onclick="_rvApproveAll(true)" style="padding:5px 14px;border:2px solid #aaa;border-radius:4px;background:#fff;color:#666;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">&#10007; Clear All Approvals</button>';
   h+='</div>';
 
   // ── Observation cards ─────────────────────────────────────────────────────
@@ -26889,6 +26891,36 @@ function _rvRoDecide(obsId, decision, decisionType){
       (keyMap[decision]===allKeys[k]?styles[allKeys[k]].active:styles[allKeys[k]].idle);
   }
   _rvUpdateProgress();
+}
+
+function _rvApproveAll(clearAll){
+  var panelEl=document.getElementById('_rv_ro_panel');
+  if(!panelEl) return;
+  var ids=JSON.parse(panelEl.getAttribute('data-amended-ids')||'[]');
+  if(!clearAll){
+    for(var i=0;i<ids.length;i++){
+      _rvRoDecide(ids[i],'approved','obs');
+    }
+  } else {
+    var origStyles={
+      'appr':'padding:6px 14px;border:2px solid #27ae60;border-radius:4px;background:#f0faf4;color:#1a7a40;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit',
+      'sugg':'padding:6px 14px;border:2px solid #c9962a;border-radius:4px;background:#fffbf0;color:#8a6200;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit',
+      'rejt':'padding:6px 14px;border:2px solid #c0392b;border-radius:4px;background:#fff5f5;color:#a02020;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit'
+    };
+    for(var i=0;i<ids.length;i++){
+      var id=ids[i];
+      if(_rvInMemDecisions[id]&&_rvInMemDecisions[id].decision==='approved'){
+        _rvInMemDecisions[id].decision='';
+        _rvInMemDecisions[id].comment='';
+        var keys=['appr','sugg','rejt'];
+        for(var k=0;k<keys.length;k++){
+          var btn=document.getElementById('_rv_btn_'+keys[k]+'_'+id);
+          if(btn) btn.style.cssText=origStyles[keys[k]];
+        }
+      }
+    }
+    _rvUpdateProgress();
+  }
 }
 
 function _rvUpdateProgress(){
