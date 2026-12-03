@@ -26741,8 +26741,12 @@ function _rvShowRoPanel(sess, keepDecisions){
   h+='<button onclick="_rvRoExportMenu()" style="background:#1a6030;border:none;color:#fff;border-radius:4px;padding:4px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">&#128228; Export Response</button>';
   h+='<button onclick="document.getElementById(\'_rv_ro_panel\').remove()" style="background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:4px;padding:3px 10px;font-size:11px;cursor:pointer;font-family:inherit">&#x2715; Close</button>';
   h+='</div>';
-  // Brief instruction
-  h+='<div style="padding:7px 14px;background:rgba(201,150,42,.12);font-size:11.5px;border-bottom:1px solid rgba(201,150,42,.2)">&#9432; Review each amended observation below. Mark Approve / Suggest / Reject. Click <strong>View</strong> to jump to the full observation text. All must be decided before you can export a Final Approval.</div>';
+  // Brief instruction + Approve All / Clear All buttons
+  h+='<div style="padding:7px 14px;background:rgba(201,150,42,.12);font-size:11.5px;border-bottom:1px solid rgba(201,150,42,.2);display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
+  h+='<span style="flex:1;min-width:200px">&#9432; Review each amended observation below. Mark Approve / Suggest / Reject. Click <strong>View</strong> to jump to the full observation text. All must be decided before you can export a Final Approval.</span>';
+  h+='<button onclick="_rvApproveAll(false)" style="padding:4px 12px;border:2px solid #27ae60;border-radius:4px;background:#27ae60;color:#fff;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">&#10003; Approve All</button>';
+  h+='<button onclick="_rvApproveAll(true)" style="padding:4px 12px;border:2px solid #888;border-radius:4px;background:rgba(255,255,255,.1);color:#ccc;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">&#10007; Clear All Approvals</button>';
+  h+='</div>';
   // Sort by report label number before rendering
   var _rvLabels=(typeof getObsReportLabels==='function')?getObsReportLabels():{};
   var _rvSortedIds=amendedIds.slice();
@@ -26833,6 +26837,39 @@ function _rvRoDecide(obsId, decision){
     var ids=JSON.parse(panelEl.getAttribute('data-amended-ids')||'[]');
     var doneCount=0;
     for(var i=0;i<ids.length;i++){ if(_rvInMemDecisions[ids[i]]&&_rvInMemDecisions[ids[i]].decision) doneCount++; }
+    var progEl=document.getElementById('_rv_ro_progress');
+    if(progEl) progEl.textContent=doneCount+' / '+ids.length+' decided';
+  }
+}
+
+function _rvApproveAll(clearAll){
+  var panelEl=document.getElementById('_rv_ro_panel');
+  if(!panelEl) return;
+  var ids=JSON.parse(panelEl.getAttribute('data-amended-ids')||'[]');
+  if(!clearAll){
+    for(var i=0;i<ids.length;i++){
+      _rvRoDecide(ids[i],'approved');
+    }
+  } else {
+    var origStyles={
+      'appr':'padding:4px 12px;border:2px solid #27ae60;border-radius:4px;background:rgba(39,174,96,.1);color:#7ae090;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit',
+      'sugg':'padding:4px 12px;border:2px solid #c9962a;border-radius:4px;background:rgba(201,150,42,.1);color:#f0c060;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit',
+      'rejt':'padding:4px 12px;border:2px solid #c0392b;border-radius:4px;background:rgba(192,57,43,.1);color:#f08080;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit'
+    };
+    for(var i=0;i<ids.length;i++){
+      var id=ids[i];
+      if(_rvInMemDecisions[id]&&_rvInMemDecisions[id].decision==='approved'){
+        _rvInMemDecisions[id].decision='';
+        _rvInMemDecisions[id].comment='';
+        var keys=['appr','sugg','rejt'];
+        for(var k=0;k<keys.length;k++){
+          var btn=document.getElementById('_rv_btn_'+keys[k]+'_'+id);
+          if(btn) btn.style.cssText=origStyles[keys[k]];
+        }
+      }
+    }
+    var doneCount=0;
+    for(var j=0;j<ids.length;j++){ if(_rvInMemDecisions[ids[j]]&&_rvInMemDecisions[ids[j]].decision) doneCount++; }
     var progEl=document.getElementById('_rv_ro_progress');
     if(progEl) progEl.textContent=doneCount+' / '+ids.length+' decided';
   }
