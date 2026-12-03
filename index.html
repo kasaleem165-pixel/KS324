@@ -17328,16 +17328,24 @@ function generateReviewerHtml(role){
   }
 
   // ── Observation cards — split into Repeated / New sections ───────────
-  // Separate and sort to match the finalized report structure
-  var repObs=allObs.filter(function(o){return (o.type||'New').toLowerCase()==='repeated';});
-  var newObs=allObs.filter(function(o){return (o.type||'New').toLowerCase()!=='repeated';});
+  // Use getObsReportLabels() so numbering matches the BRAINS report exactly.
+  // Use obsOrder for section assignment — consistent with getObsReportLabels().
+  var _rvRptLabels=(typeof getObsReportLabels==='function')?getObsReportLabels():{};
+  var _rvAllObsById={};
+  for(var _rvi=0;_rvi<allObs.length;_rvi++) _rvAllObsById[allObs[_rvi].id]=allObs[_rvi];
+  var repObs=[],newObs=[];
+  for(var _roi=0;_roi<obsOrder.repeated.length;_roi++){var _ro=_rvAllObsById[obsOrder.repeated[_roi]];if(_ro)repObs.push(_ro);}
+  for(var _noi=0;_noi<obsOrder.new.length;_noi++){var _no=_rvAllObsById[obsOrder.new[_noi]];if(_no)newObs.push(_no);}
+  // Safety net: obs not in obsOrder
+  var _rvSeen={};for(var _rsi=0;_rsi<repObs.length;_rsi++)_rvSeen[repObs[_rsi].id]=1;for(var _nsi=0;_nsi<newObs.length;_nsi++)_rvSeen[newObs[_nsi].id]=1;
+  for(var _sni=0;_sni<allObs.length;_sni++){var _sno=allObs[_sni];if(_rvSeen[_sno.id])continue;var _snt=(obsTypeMap[_sno.id]||'New').toLowerCase();if(_snt==='repeated')repObs.push(_sno);else newObs.push(_sno);}
   var orderedObs=[]; // [{obs, secNum, subNum, label}]
   var _srrPfx=0;
   var _repPfx=0,_newPfx=0;
   if(repObs.length){_srrPfx++;_repPfx=_srrPfx;}
   if(newObs.length){_srrPfx++;_newPfx=_srrPfx;}
-  repObs.forEach(function(o,i){ orderedObs.push({obs:o,secNum:_repPfx,subNum:i+1,label:_repPfx+'.'+(i+1)}); });
-  newObs.forEach(function(o,i){ orderedObs.push({obs:o,secNum:_newPfx,subNum:i+1,label:_newPfx+'.'+(i+1)}); });
+  repObs.forEach(function(o,i){ var lbl=_rvRptLabels[o.id]||(_repPfx+'.'+(i+1)); orderedObs.push({obs:o,secNum:_repPfx,subNum:i+1,label:lbl}); });
+  newObs.forEach(function(o,i){ var lbl=_rvRptLabels[o.id]||(_newPfx+'.'+(i+1)); orderedObs.push({obs:o,secNum:_newPfx,subNum:i+1,label:lbl}); });
 
   // Section header helper
   function sectionHeader(title, count, color){
