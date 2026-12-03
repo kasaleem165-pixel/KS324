@@ -3807,6 +3807,26 @@ function _renderText(text, opts){
       }
       if(rows.length) out+=_rowsToTable(rows);
 
+    } else if(lines[i].trim().charAt(0)==='[' && lines[i].trim().charAt(lines[i].trim().length-1)===']' && lines[i].indexOf('|')!==-1 && i+1<lines.length && /^\|[\-:\s|]+$/.test(lines[i+1].trim())){
+      // ── BRAINS bracket-header table: [Col1|Col2|Col3] then |---|---| rows ─
+      var _bHdr=lines[i].trim().slice(1,-1);
+      var _bHdrCells=_bHdr.split('|').map(function(c){return c.trim();});
+      i+=2; // skip header line and separator line
+      var rows=[];
+      rows.push(_bHdrCells);
+      while(i<lines.length){
+        var _bLn=lines[i].trim();
+        if(_bLn.charAt(0)!=='|') break;
+        if(!/^\|[\-:\s|]+$/.test(_bLn)){
+          var _bCells=_bLn.split('|');
+          if(_bCells.length&&_bCells[0].trim()==='') _bCells.shift();
+          if(_bCells.length&&_bCells[_bCells.length-1].trim()==='') _bCells.pop();
+          if(_bCells.length) rows.push(_bCells.map(function(c){return c.trim();}));
+        }
+        i++;
+      }
+      if(rows.length>1) out+=_rowsToTable(rows);
+
     } else if(_isTsvLine(lines[i])){
       // ── TSV (tab-separated) table ────────────────────────────────────────
       // Collect all lines that contain a tab (they form one table block)
@@ -3836,7 +3856,7 @@ function _renderText(text, opts){
     } else {
       // ── Plain text block ─────────────────────────────────────────────────
       var block='';
-      while(i<lines.length && lines[i].trim().charAt(0)!=='|' && !_isTsvLine(lines[i])){
+      while(i<lines.length && lines[i].trim().charAt(0)!=='|' && !_isTsvLine(lines[i]) && !(lines[i].trim().charAt(0)==='['&&lines[i].trim().charAt(lines[i].trim().length-1)===']'&&lines[i].indexOf('|')!==-1&&i+1<lines.length&&/^\|[\-:\s|]+$/.test(lines[i+1]?lines[i+1].trim():''))){
         block+=(block?'\n':'')+lines[i]; i++;
       }
       if(block.trim())
