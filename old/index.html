@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R8';
+var APP_BUILD = '04-Dec-2026 R9';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -8909,8 +8909,13 @@ function downloadDraft(individual){
     // ── Pre-assign observation numbers so summary tables can reference them ──
     var obsNums={};   // id -> number string like "1.1", "2.3"
     var allDraftObs=[];
-    var prefixes=['1','2'];
+    // Use a counter (not hardcoded prefixes) so empty sections don't consume a prefix.
+    // Previously prefixes=['1','2'] was used, causing new obs to get '2.x' even when
+    // the Repeated section was empty (e.g. first-audit or category-filtered view).
+    var _dPfx=0;
     for(var ps=0;ps<sections.length;ps++){
+      if(!sections[ps].obs.length) continue; // skip empty sections — don't waste a prefix
+      _dPfx++;
       var catMapP={};
       for(var pi=0;pi<sections[ps].obs.length;pi++){
         var pc=sections[ps].obs[pi].category||'Others';
@@ -8923,7 +8928,7 @@ function downloadDraft(individual){
         var parr=catMapP[catOrdP[pci]];
         for(var poi=0;poi<parr.length;poi++){
           pn++;
-          obsNums[parr[poi].id]=prefixes[ps]+'.'+pn;
+          obsNums[parr[poi].id]=String(_dPfx)+'.'+pn;
           allDraftObs.push(parr[poi]);
         }
       }
@@ -9393,14 +9398,6 @@ function downloadSoftCopy(){
   // obsOrder.repeated — causing new obs to be labelled "2.x" in the file
   // while the BRAINS report correctly showed them as "1.x".
   var _scRptLabels=getObsReportLabels();
-  // DIAGNOSTIC — remove after fix confirmed
-  var _diagRepIds=obsOrder.repeated.slice(0,10);
-  var _diagLines=['obsOrder.repeated after _obsOrderSync: ['+(_diagRepIds.length?_diagRepIds.join(', '):'EMPTY')+']'];
-  for(var _di=0;_di<_diagRepIds.length;_di++){var _did=_diagRepIds[_di];_diagLines.push('  '+_did+': obsTypeMap='+JSON.stringify(obsTypeMap[_did])+' selIds='+!!selIds[_did]+' inObsById='+!!(_scObsById[_did]));}
-  _diagLines.push('scSections[0].obs.length='+scSections[0].obs.length);
-  _diagLines.push('getObsReportLabels OBS_001='+(getObsReportLabels()['OBS_001']||'(none)'));
-  var _diagHtml='<div id="__diag" style="background:#1a1a2e;color:#00ff88;font-family:monospace;font-size:12px;padding:16px 20px;margin-bottom:12px;white-space:pre-wrap;line-height:1.7">DIAGNOSTIC (delete after fix):\n'+_diagLines.join('\n')+'<\/div>';
-  // END DIAGNOSTIC
   var _scSecIdx=0;
   var _sumRows=''; var _sumTotal=0;
   for(var si=0;si<scSections.length;si++){
@@ -9528,7 +9525,6 @@ function downloadSoftCopy(){
   softHtml+='</div></div>\n';
   softHtml+=misHtml;
   softHtml+=obsSummaryHtml;
-  softHtml+=_diagHtml;
   softHtml+=obsSection;
   softHtml+=annexParts.body;
   softHtml+='</div>\n'; // end #rp
@@ -25162,7 +25158,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R8 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R9 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 
