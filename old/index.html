@@ -3376,21 +3376,24 @@ function injectTypePill(id, div){ /* no-op */ }
 // Ensure obsOrder arrays reflect current selIds (called at render time as safety net)
 function _obsOrderSync(allObs){
   // allObs: full ordered list from DB + customs filtered by selIds
-  // Reclassify: move any obs whose obsTypeMap no longer matches its current section.
-  // This fixes stale data when the auditor changes an obs type after it was added to obsOrder.
+  // Reclassify obsOrder.repeated only: if an obs there has obsTypeMap='New' (Repeated→New change),
+  // move it to obsOrder.new. We do NOT move obs from obsOrder.new to obsOrder.repeated even if
+  // obsTypeMap='Repeated' — obsOrder.new is authoritative; setObsType() handles moves when the
+  // user changes type. Moving New→Repeated here would corrupt labels for first-audit sessions.
   var _corrRep=[], _corrNew=[];
   for(var _mi=0;_mi<obsOrder.repeated.length;_mi++){
     var _mid=obsOrder.repeated[_mi];
     if((obsTypeMap[_mid]||'New').toLowerCase()==='repeated') _corrRep.push(_mid);
-    else _corrNew.push(_mid); // type changed Repeated → New
-  }
-  for(var _ni=0;_ni<obsOrder.new.length;_ni++){
-    var _nid=obsOrder.new[_ni];
-    if((obsTypeMap[_nid]||'New').toLowerCase()==='repeated') _corrRep.push(_nid); // type changed New → Repeated
-    else _corrNew.push(_nid);
+    else _corrNew.push(_mid); // type changed Repeated → New: move to new
   }
   obsOrder.repeated=_corrRep;
-  obsOrder.new=_corrNew;
+  // Merge moved obs into obsOrder.new (without duplicates)
+  var _newWithMoved=_corrNew.concat(obsOrder.new);
+  var _newSeen={}, _dedupNew=[];
+  for(var _ddi=0;_ddi<_newWithMoved.length;_ddi++){
+    if(!_newSeen[_newWithMoved[_ddi]]){_newSeen[_newWithMoved[_ddi]]=1;_dedupNew.push(_newWithMoved[_ddi]);}
+  }
+  obsOrder.new=_dedupNew;
   var inOrder = {};
   obsOrder.repeated.forEach(function(id){ inOrder[id]=true; });
   obsOrder.new.forEach(function(id){ inOrder[id]=true; });
@@ -16973,9 +16976,6 @@ function ra_scoreCategory(catName,rpt1,rpt2,allParsed,currentCatMap,hasCurrentAu
 
 function generateReviewerHtml(role){
   if(!_guardSaved()) return;
-  // Ensure obsOrder is in sync with obsTypeMap before computing labels.
-  // Covers the case where the user sends to RO without clicking Generate/Refresh Report first.
-  _obsOrderSync(_getSelObs(selIds).concat(customs));
   // Collect current observation data with edits applied
   var allObs = [];
   var dbObs  = _getSelObs(selIds);
@@ -17304,27 +17304,6 @@ function generateReviewerHtml(role){
   if(newObs.length){_srrPfx++;_newPfx=_srrPfx;}
   repObs.forEach(function(o,i){ var lbl=_rvRptLabels[o.id]||(_repPfx+'.'+(i+1)); orderedObs.push({obs:o,secNum:_repPfx,subNum:i+1,label:lbl}); });
   newObs.forEach(function(o,i){ var lbl=_rvRptLabels[o.id]||(_newPfx+'.'+(i+1)); orderedObs.push({obs:o,secNum:_newPfx,subNum:i+1,label:lbl}); });
-
-  // ── DIAGNOSTIC PANEL (remove once bug is confirmed fixed) ────────────
-  var _dLines=[];
-  _dLines.push('obsOrder.repeated.length = '+obsOrder.repeated.length);
-  _dLines.push('obsOrder.repeated = '+JSON.stringify(obsOrder.repeated));
-  var _dRepDetail=[];
-  for(var _ddi=0;_ddi<obsOrder.repeated.length;_ddi++){
-    var _ddid=obsOrder.repeated[_ddi];
-    _dRepDetail.push(_ddid+' [obsTypeMap='+obsTypeMap[_ddid]+' sel='+!!selIds[_ddid]+']');
-  }
-  _dLines.push('repeated detail: '+(_dRepDetail.length?JSON.stringify(_dRepDetail):'(empty)'));
-  _dLines.push('_lRepIds = '+JSON.stringify(_lRepIds));
-  _dLines.push('_lNewIds.length = '+_lNewIds.length);
-  _dLines.push('repObs.length = '+repObs.length+', newObs.length = '+newObs.length);
-  _dLines.push('_repPfx = '+_repPfx+', _newPfx = '+_newPfx);
-  _dLines.push('_rvRptLabels["OBS_001"] = '+(_rvRptLabels['OBS_001']||'(none)'));
-  var _dHtml='<div style="background:#fff3cd;border:2px solid #d0a000;border-radius:6px;padding:12px 16px;margin-bottom:14px;font-size:11px;line-height:1.7">';
-  _dHtml+='<div style="font-weight:800;font-size:13px;margin-bottom:6px;color:#7a4000">DIAGNOSTIC — Remove after bug is fixed</div>';
-  for(var _dli=0;_dli<_dLines.length;_dli++) _dHtml+='<div style="font-family:monospace;color:#3a2000">'+_dLines[_dli]+'<\/div>';
-  _dHtml+='<\/div>';
-  rv+=_dHtml;
 
   // Section header helper
   function sectionHeader(title, count, color){

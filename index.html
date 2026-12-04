@@ -3408,21 +3408,24 @@ function injectTypePill(id, div){ /* no-op */ }
 // Ensure obsOrder arrays reflect current selIds (called at render time as safety net)
 function _obsOrderSync(allObs){
   // allObs: full ordered list from DB + customs filtered by selIds
-  // Reclassify: move any obs whose obsTypeMap no longer matches its current section.
-  // This fixes stale data when the auditor changes an obs type after it was added to obsOrder.
+  // Reclassify obsOrder.repeated only: if an obs there has obsTypeMap='New' (Repeated→New change),
+  // move it to obsOrder.new. We do NOT move obs from obsOrder.new to obsOrder.repeated even if
+  // obsTypeMap='Repeated' — obsOrder.new is authoritative; setObsType() handles moves when the
+  // user changes type. Moving New→Repeated here corrupts labels for first-audit sessions.
   var _corrRep=[], _corrNew=[];
   for(var _mi=0;_mi<obsOrder.repeated.length;_mi++){
     var _mid=obsOrder.repeated[_mi];
     if((obsTypeMap[_mid]||'New').toLowerCase()==='repeated') _corrRep.push(_mid);
-    else _corrNew.push(_mid); // type changed Repeated → New
-  }
-  for(var _ni=0;_ni<obsOrder.new.length;_ni++){
-    var _nid=obsOrder.new[_ni];
-    if((obsTypeMap[_nid]||'New').toLowerCase()==='repeated') _corrRep.push(_nid); // type changed New → Repeated
-    else _corrNew.push(_nid);
+    else _corrNew.push(_mid); // type changed Repeated → New: move to new
   }
   obsOrder.repeated=_corrRep;
-  obsOrder.new=_corrNew;
+  // Merge moved obs into obsOrder.new (without duplicates)
+  var _newWithMoved=_corrNew.concat(obsOrder.new);
+  var _newSeen={}, _dedupNew=[];
+  for(var _ddi=0;_ddi<_newWithMoved.length;_ddi++){
+    if(!_newSeen[_newWithMoved[_ddi]]){_newSeen[_newWithMoved[_ddi]]=1;_dedupNew.push(_newWithMoved[_ddi]);}
+  }
+  obsOrder.new=_dedupNew;
   var inOrder = {};
   obsOrder.repeated.forEach(function(id){ inOrder[id]=true; });
   obsOrder.new.forEach(function(id){ inOrder[id]=true; });
@@ -17073,9 +17076,6 @@ function ra_scoreCategory(catName,rpt1,rpt2,allParsed,currentCatMap,hasCurrentAu
 
 function generateReviewerHtml(role){
   if(!_guardSaved()) return;
-  // Ensure obsOrder is in sync with obsTypeMap before computing labels.
-  // Covers the case where the user sends to RO without clicking Generate/Refresh Report first.
-  _obsOrderSync(_getSelObs(selIds).concat(customs));
   // Collect current observation data with edits applied
   var allObs = [];
   var dbObs  = _getSelObs(selIds);
