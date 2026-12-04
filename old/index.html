@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R7';
+var APP_BUILD = '04-Dec-2026 R8';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -9288,6 +9288,13 @@ function downloadSoftCopy(){
   for(var k=0;k<customs.length;k++) _scObsById[customs[k].id]=customs[k];
   for(var _rk=0;_rk<_retiredObs.length;_rk++){if(!_scObsById[_retiredObs[_rk].id])_scObsById[_retiredObs[_rk].id]=_retiredObs[_rk];}
 
+  // Sync obsOrder with current selIds before building sections —
+  // same call renderRpt() makes, ensures stale obsOrder.repeated entries are
+  // reclassified/filtered before getObsReportLabels() uses them.
+  var _scSyncObs=_getSelObs(selIds);
+  var _scSyncCu=[]; for(var _ski=0;_ski<customs.length;_ski++){if(selIds[customs[_ski].id])_scSyncCu.push(customs[_ski]);}
+  _obsOrderSync(_scSyncObs.concat(_scSyncCu));
+
   // Use obsOrder (same sequence as main report) to guarantee identical numbering
   var scSections=[
     {key:'repeated',label:'1. Repeated Observations',obs:[]},
@@ -17095,14 +17102,6 @@ function generateReviewerHtml(role){
   rv+='.cr-status-badge{display:inline-block;padding:3px 9px;border-radius:10px;font-size:10px;font-weight:700}\n';
   rv+='.cr-footer{padding:12px 16px;background:#f8fafc;border-top:2px solid #1a3a5c;display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n';
   rv+='</style>\n</head>\n<body>\n';
-  // TEMPORARY DIAGNOSTIC BOX — appears at top of generated file
-  var _dRep2=obsOrder.repeated.filter(function(id){return !!selIds[id];});
-  var _dHtml2='<div style="background:#ff4444;color:#fff;font-family:monospace;font-size:13px;font-weight:bold;padding:14px 18px;margin:0 0 10px 0;border-radius:0">';
-  _dHtml2+='DIAGNOSTIC (remove after fix): obsOrder.repeated selected = ['+(_dRep2.length?_dRep2.join(', '):'EMPTY')+'] | ';
-  for(var _dx2=0;_dx2<_dRep2.length;_dx2++) _dHtml2+=_dRep2[_dx2]+' obsTypeMap='+obsTypeMap[_dRep2[_dx2]]+' selIds='+!!selIds[_dRep2[_dx2]]+' | ';
-  _dHtml2+='getObsReportLabels OBS_001='+(getObsReportLabels()['OBS_001']||'(none)')+'<\/div>';
-  rv+=_dHtml2;
-  // END DIAGNOSTIC
   rv+='<div id="wrap">\n';
 
   // ── Header ────────────────────────────────────────────────────────────
@@ -25154,7 +25153,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R7 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R8 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 
