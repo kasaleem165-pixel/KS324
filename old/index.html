@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R2';
+var APP_BUILD = '04-Dec-2026 R3';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -9920,9 +9920,15 @@ function getObsReportLabels(){
   var sections=[];
   var _pfxIdx=0;
   for(var _ri=0;_ri<_rawSections.length;_ri++){
-    if(!_rawSections[_ri].ids||!_rawSections[_ri].ids.length) continue;
+    var _rsids=_rawSections[_ri].ids||[];
+    // Only count a section if at least one of its IDs is both in obsById AND selected.
+    // Prevents deselected stale IDs in obsOrder.repeated from creating a phantom
+    // section-1 and pushing New observations to section-2 with wrong '2.x' labels.
+    var _hasSelObs=false;
+    for(var _vi=0;_vi<_rsids.length;_vi++){if(obsById[_rsids[_vi]]&&selIds[_rsids[_vi]]){_hasSelObs=true;break;}}
+    if(!_hasSelObs) continue;
     _pfxIdx++;
-    sections.push({pfx:String(_pfxIdx),ids:_rawSections[_ri].ids});
+    sections.push({pfx:String(_pfxIdx),ids:_rsids});
   }
   for(var si=0;si<sections.length;si++){
     var sec=sections[si];
@@ -17240,66 +17246,31 @@ function generateReviewerHtml(role){
   }
 
   // ── Observation cards — split into Repeated / New sections ───────────
-  // Determine section arrays using obsOrder (which BRAINS report also uses).
-  // If obsOrder is completely empty (session restored without renderRpt() running),
-  // treat ALL obs as New — never fall back to obsTypeMap, which may have stale
-  // 'Repeated' values causing a spurious Section 1 and wrong '2.x' numbering.
-  var _lRepIds, _lNewIds;
-  if(obsOrder.repeated.length||obsOrder.new.length){
-    _lRepIds=obsOrder.repeated; _lNewIds=obsOrder.new;
-  } else {
-    _lRepIds=[]; _lNewIds=[];
-    for(var _loi=0;_loi<allObs.length;_loi++) _lNewIds.push(allObs[_loi].id);
-  }
-  // Build section arrays from allObs.type (selected obs only), maintaining obsOrder
-  // sequence. This avoids stale unselected IDs in obsOrder.repeated creating a
-  // spurious Repeated section — mirrors the selIds filter in downloadSoftCopy().
-  var _repSet={}, _newSet={};
-  for(var _asi=0;_asi<allObs.length;_asi++){
-    if(allObs[_asi].type==='Repeated') _repSet[allObs[_asi].id]=1; else _newSet[allObs[_asi].id]=1;
-  }
+  // Build section arrays from obsOrder filtered to selected obs only (selIds filter).
+  // Prevents unselected stale IDs in obsOrder.repeated from creating a phantom
+  // Repeated section — mirrors downloadSoftCopy() behaviour.
+  // getObsReportLabels() now also applies this selIds filter, so labels are consistent.
+  var _selSet={};
+  for(var _asi=0;_asi<allObs.length;_asi++) _selSet[allObs[_asi].id]=1;
   var _lRepIds=[], _lNewIds=[], _lSeen={};
   for(var _ori2=0;_ori2<obsOrder.repeated.length;_ori2++){
     var _oid2=obsOrder.repeated[_ori2];
-    if(_lSeen[_oid2]) continue;
-    if(_repSet[_oid2]){_lRepIds.push(_oid2); _lSeen[_oid2]=1;}
-    else if(_newSet[_oid2]){_lNewIds.push(_oid2); _lSeen[_oid2]=1;} // type changed to New
+    if(_lSeen[_oid2]||!_selSet[_oid2]) continue;
+    _lRepIds.push(_oid2); _lSeen[_oid2]=1;
   }
   for(var _oni2=0;_oni2<obsOrder.new.length;_oni2++){
     var _onid2=obsOrder.new[_oni2];
-    if(_lSeen[_onid2]) continue;
-    if(_repSet[_onid2]){_lRepIds.push(_onid2);} // type changed to Repeated
-    else if(_newSet[_onid2]){_lNewIds.push(_onid2);}
-    _lSeen[_onid2]=1;
+    if(_lSeen[_onid2]||!_selSet[_onid2]) continue;
+    _lNewIds.push(_onid2); _lSeen[_onid2]=1;
   }
-  for(var _ani2=0;_ani2<allObs.length;_ani2++){if(!_lSeen[allObs[_ani2].id]){if(allObs[_ani2].type==='Repeated')_lRepIds.push(allObs[_ani2].id);else _lNewIds.push(allObs[_ani2].id);}}
-  // Compute labels using corrected section arrays (same category-grouping as getObsReportLabels)
-  var _rvRptLabels={};
-  var _obsById4Lbl={};
-  var _allBankObs4Lbl=DB&&DB.observations?DB.observations:[];
-  for(var _boi=0;_boi<_allBankObs4Lbl.length;_boi++){_obsById4Lbl[_allBankObs4Lbl[_boi].id]=_allBankObs4Lbl[_boi];}
-  for(var _rki=0;_rki<_retiredObs.length;_rki++){if(!_obsById4Lbl[_retiredObs[_rki].id])_obsById4Lbl[_retiredObs[_rki].id]=_retiredObs[_rki];}
-  for(var _coi=0;_coi<customs.length;_coi++){_obsById4Lbl[customs[_coi].id]=customs[_coi];}
-  for(var _aoi=0;_aoi<allObs.length;_aoi++){_obsById4Lbl[allObs[_aoi].id]=allObs[_aoi];}
-  var _rawSecs=[{ids:_lRepIds},{ids:_lNewIds}];
-  var _lPfxIdx=0;
-  for(var _lsi=0;_lsi<_rawSecs.length;_lsi++){
-    if(!_rawSecs[_lsi].ids||!_rawSecs[_lsi].ids.length) continue;
-    _lPfxIdx++;
-    var _lsids=_rawSecs[_lsi].ids;
-    var _lAOrd=[],_lAGrp={};
-    for(var _lai=0;_lai<_lsids.length;_lai++){
-      var _llid=_lsids[_lai];var _llob=_obsById4Lbl[_llid];if(!_llob)continue;
-      var _llcat=(_llob.category||'Others').trim()||'Others';
-      if(!_lAGrp[_llcat]){_lAOrd.push(_llcat);_lAGrp[_llcat]=[];}
-      _lAGrp[_llcat].push(_llid);
-    }
-    var _lnum=0;
-    for(var _laoi=0;_laoi<_lAOrd.length;_laoi++){
-      var _lgrp=_lAGrp[_lAOrd[_laoi]];
-      for(var _lgoi=0;_lgoi<_lgrp.length;_lgoi++){_lnum++;_rvRptLabels[_lgrp[_lgoi]]=_lPfxIdx+'.'+_lnum;}
+  for(var _ani2=0;_ani2<allObs.length;_ani2++){
+    if(!_lSeen[allObs[_ani2].id]){
+      if((obsTypeMap[allObs[_ani2].id]||'New').toLowerCase()==='repeated') _lRepIds.push(allObs[_ani2].id);
+      else _lNewIds.push(allObs[_ani2].id);
     }
   }
+  // Labels from the now-corrected getObsReportLabels() — consistent with BRAINS report and Branch Auditee.
+  var _rvRptLabels=getObsReportLabels();
   var _rvAllObsById={};
   for(var _rvi=0;_rvi<allObs.length;_rvi++) _rvAllObsById[allObs[_rvi].id]=allObs[_rvi];
   var repObs=[],newObs=[];
@@ -25156,7 +25127,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R2 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R3 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 
