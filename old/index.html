@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R3';
+var APP_BUILD = '04-Dec-2026 R4';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -3376,6 +3376,21 @@ function injectTypePill(id, div){ /* no-op */ }
 // Ensure obsOrder arrays reflect current selIds (called at render time as safety net)
 function _obsOrderSync(allObs){
   // allObs: full ordered list from DB + customs filtered by selIds
+  // Reclassify: move any obs whose obsTypeMap no longer matches its current section.
+  // This fixes stale data when the auditor changes an obs type after it was added to obsOrder.
+  var _corrRep=[], _corrNew=[];
+  for(var _mi=0;_mi<obsOrder.repeated.length;_mi++){
+    var _mid=obsOrder.repeated[_mi];
+    if((obsTypeMap[_mid]||'New').toLowerCase()==='repeated') _corrRep.push(_mid);
+    else _corrNew.push(_mid); // type changed Repeated → New
+  }
+  for(var _ni=0;_ni<obsOrder.new.length;_ni++){
+    var _nid=obsOrder.new[_ni];
+    if((obsTypeMap[_nid]||'New').toLowerCase()==='repeated') _corrRep.push(_nid); // type changed New → Repeated
+    else _corrNew.push(_nid);
+  }
+  obsOrder.repeated=_corrRep;
+  obsOrder.new=_corrNew;
   var inOrder = {};
   obsOrder.repeated.forEach(function(id){ inOrder[id]=true; });
   obsOrder.new.forEach(function(id){ inOrder[id]=true; });
@@ -25127,7 +25142,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R3 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R4 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 

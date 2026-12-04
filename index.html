@@ -3408,6 +3408,21 @@ function injectTypePill(id, div){ /* no-op */ }
 // Ensure obsOrder arrays reflect current selIds (called at render time as safety net)
 function _obsOrderSync(allObs){
   // allObs: full ordered list from DB + customs filtered by selIds
+  // Reclassify: move any obs whose obsTypeMap no longer matches its current section.
+  // This fixes stale data when the auditor changes an obs type after it was added to obsOrder.
+  var _corrRep=[], _corrNew=[];
+  for(var _mi=0;_mi<obsOrder.repeated.length;_mi++){
+    var _mid=obsOrder.repeated[_mi];
+    if((obsTypeMap[_mid]||'New').toLowerCase()==='repeated') _corrRep.push(_mid);
+    else _corrNew.push(_mid); // type changed Repeated → New
+  }
+  for(var _ni=0;_ni<obsOrder.new.length;_ni++){
+    var _nid=obsOrder.new[_ni];
+    if((obsTypeMap[_nid]||'New').toLowerCase()==='repeated') _corrRep.push(_nid); // type changed New → Repeated
+    else _corrNew.push(_nid);
+  }
+  obsOrder.repeated=_corrRep;
+  obsOrder.new=_corrNew;
   var inOrder = {};
   obsOrder.repeated.forEach(function(id){ inOrder[id]=true; });
   obsOrder.new.forEach(function(id){ inOrder[id]=true; });
