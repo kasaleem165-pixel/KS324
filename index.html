@@ -4371,6 +4371,24 @@ function autoDetectMateriality(obsId, obsText, linkedAnx){
     }
   }
 
+  // 1b. Branch-specific notes table (obsNotesMap)
+  var _bsn=obsNotesMap[obsId]||'';
+  if(_bsn&&_bsn.indexOf('|')!==-1){
+    var _bl=_bsn.split('\n'),_bHdr=0,_bDr=0,_bIn=false;
+    for(var _bi=0;_bi<_bl.length;_bi++){
+      var _bln=_bl[_bi].trim();
+      if(_bln.indexOf('|')===-1){_bIn=false;continue;}
+      if(/^\|[\s\-:|]+\|?\s*$/.test(_bln))continue;
+      if(!_bIn){_bIn=true;_bHdr++;}else{_bDr++;}
+    }
+    if(_bHdr>0&&_bDr>0){
+      instCountMap[obsId]=_bDr;
+      instSourceMap[obsId]='auto: branch notes';
+      _autoUnlockFiFields(obsId);
+      return{count:_bDr,source:'branch notes'};
+    }
+  }
+
   // 2. Linked annexure text — count data rows only
   if(linkedAnx&&linkedAnx.length){
     for(var ai=0;ai<linkedAnx.length;ai++){
@@ -4423,7 +4441,8 @@ function getMissingMateriality(allObs, labMapObj, obsTextFn){
     if(instCountMap[o.id]>0||instAmountMap[o.id]>0)continue;
     // Also pass if inline table exists in obs text
     var ot=obsTextFn(o),hasTable=false;
-    if(ot){var ls=ot.split('\n');for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')!==-1&&!/^\|[\s\-:|]+\|?\s*$/.test(ln)){hasTable=true;break;}}}
+    var _otCombined=(ot||'')+'\n'+(obsNotesMap[o.id]||'');
+    if(_otCombined){var ls=_otCombined.split('\n');for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')!==-1&&!/^\|[\s\-:|]+\|?\s*$/.test(ln)){hasTable=true;break;}}}
     if(hasTable)continue;
     missing.push({id:o.id,lbl:labMapObj[o.id]||'?',title:o.title||''});
   }
@@ -4901,7 +4920,8 @@ function captureSession() {
     srrKwProposals: (window._srrKwProposals||[]).slice(),
     obsAmendments: (function(){ try{ return JSON.parse(localStorage.getItem(DB_AMEND_KEY)||'{}'); }catch(e){ return {}; } })(),
     obsExtensions: (function(){ try{ return JSON.parse(localStorage.getItem(DB_EXT_KEY)||'[]'); }catch(e){ return []; } })(),
-    _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })()
+    _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })(),
+    _pfWaivers: (function(){ var w=window._pfWaivers||{}; var out={}; for(var k in w){if(w.hasOwnProperty(k))out[k]=w[k];} return out; })()
   };
   // Merge any pending issuance metadata without triggering a full restoreSession
   if(_issueSessionMeta){
@@ -4953,6 +4973,7 @@ function restoreSession(sess) {
   instCountMap   = sess.instCountMap   || {};
   instAmountMap  = sess.instAmountMap  || {};
   instSourceMap   = sess.instSourceMap   || {};
+  window._pfWaivers = sess._pfWaivers || {};
   wordingChanges  = sess.wordingChanges  || {};
   roFlags         = sess.roFlags         || {};
   roComments      = sess.roComments      || {};
@@ -11542,7 +11563,7 @@ function getObsReadiness(o){
   // 6. Financial Impact / Instance count (waivable)
   var hasInstCount=(instCountMap[id]&&instCountMap[id]>0);
   var hasInstAmt=(instAmountMap[id]&&instAmountMap[id]>0);
-  var hasInlineTable=(function(){var ls=obsText.split('\n'),r=0;for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')===-1||/^\|[\s\-:|]+\|?\s*$/.test(ln))continue;r++;}return r>1;}());
+  var hasInlineTable=(function(){var combined=(obsText||'')+'\n'+(obsNotesMap[id]||'');var ls=combined.split('\n'),r=0;for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')===-1||/^\|[\s\-:|]+\|?\s*$/.test(ln))continue;r++;}return r>1;}());
   if(!hasInstCount&&!hasInstAmt&&!hasInlineTable&&!waived('Financial Impact')){
     advisory.push({field:'Financial Impact',msg:'Instance count and financial impact not quantified (enter values or mark as Nil/N/A)',waivable:true});
   }

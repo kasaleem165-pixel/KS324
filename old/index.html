@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R12';
+var APP_BUILD = '04-Dec-2026 R13';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -4339,6 +4339,24 @@ function autoDetectMateriality(obsId, obsText, linkedAnx){
     }
   }
 
+  // 1b. Branch-specific notes table (obsNotesMap)
+  var _bsn=obsNotesMap[obsId]||'';
+  if(_bsn&&_bsn.indexOf('|')!==-1){
+    var _bl=_bsn.split('\n'),_bHdr=0,_bDr=0,_bIn=false;
+    for(var _bi=0;_bi<_bl.length;_bi++){
+      var _bln=_bl[_bi].trim();
+      if(_bln.indexOf('|')===-1){_bIn=false;continue;}
+      if(/^\|[\s\-:|]+\|?\s*$/.test(_bln))continue;
+      if(!_bIn){_bIn=true;_bHdr++;}else{_bDr++;}
+    }
+    if(_bHdr>0&&_bDr>0){
+      instCountMap[obsId]=_bDr;
+      instSourceMap[obsId]='auto: branch notes';
+      _autoUnlockFiFields(obsId);
+      return{count:_bDr,source:'branch notes'};
+    }
+  }
+
   // 2. Linked annexure text — count data rows only
   if(linkedAnx&&linkedAnx.length){
     for(var ai=0;ai<linkedAnx.length;ai++){
@@ -4391,7 +4409,8 @@ function getMissingMateriality(allObs, labMapObj, obsTextFn){
     if(instCountMap[o.id]>0||instAmountMap[o.id]>0)continue;
     // Also pass if inline table exists in obs text
     var ot=obsTextFn(o),hasTable=false;
-    if(ot){var ls=ot.split('\n');for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')!==-1&&!/^\|[\s\-:|]+\|?\s*$/.test(ln)){hasTable=true;break;}}}
+    var _otCombined=(ot||'')+'\n'+(obsNotesMap[o.id]||'');
+    if(_otCombined){var ls=_otCombined.split('\n');for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')!==-1&&!/^\|[\s\-:|]+\|?\s*$/.test(ln)){hasTable=true;break;}}}
     if(hasTable)continue;
     missing.push({id:o.id,lbl:labMapObj[o.id]||'?',title:o.title||''});
   }
@@ -4869,7 +4888,8 @@ function captureSession() {
     srrKwProposals: (window._srrKwProposals||[]).slice(),
     obsAmendments: (function(){ try{ return JSON.parse(localStorage.getItem(DB_AMEND_KEY)||'{}'); }catch(e){ return {}; } })(),
     obsExtensions: (function(){ try{ return JSON.parse(localStorage.getItem(DB_EXT_KEY)||'[]'); }catch(e){ return []; } })(),
-    _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })()
+    _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })(),
+    _pfWaivers: (function(){ var w=window._pfWaivers||{}; var out={}; for(var k in w){if(w.hasOwnProperty(k))out[k]=w[k];} return out; })()
   };
 }
 
@@ -4915,6 +4935,7 @@ function restoreSession(sess) {
   instCountMap   = sess.instCountMap   || {};
   instAmountMap  = sess.instAmountMap  || {};
   instSourceMap   = sess.instSourceMap   || {};
+  window._pfWaivers = sess._pfWaivers || {};
   wordingChanges  = sess.wordingChanges  || {};
   roFlags         = sess.roFlags         || {};
   roComments      = sess.roComments      || {};
@@ -11506,7 +11527,7 @@ function getObsReadiness(o){
   // 6. Financial Impact / Instance count (waivable)
   var hasInstCount=(instCountMap[id]&&instCountMap[id]>0);
   var hasInstAmt=(instAmountMap[id]&&instAmountMap[id]>0);
-  var hasInlineTable=(function(){var ls=obsText.split('\n'),r=0;for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')===-1||/^\|[\s\-:|]+\|?\s*$/.test(ln))continue;r++;}return r>1;}());
+  var hasInlineTable=(function(){var combined=(obsText||'')+'\n'+(obsNotesMap[id]||'');var ls=combined.split('\n'),r=0;for(var li=0;li<ls.length;li++){var ln=ls[li].trim();if(ln.indexOf('|')===-1||/^\|[\s\-:|]+\|?\s*$/.test(ln))continue;r++;}return r>1;}());
   if(!hasInstCount&&!hasInstAmt&&!hasInlineTable&&!waived('Financial Impact')){
     advisory.push({field:'Financial Impact',msg:'Instance count and financial impact not quantified (enter values or mark as Nil/N/A)',waivable:true});
   }
@@ -25173,7 +25194,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R12 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R13 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 
