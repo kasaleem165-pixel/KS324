@@ -17351,8 +17351,55 @@ function generateReviewerHtml(role){
     _lRepIds=[]; _lNewIds=[];
     for(var _loi=0;_loi<allObs.length;_loi++) _lNewIds.push(allObs[_loi].id);
   }
-  // Use the same label function as Branch Auditee — guarantees identical numbering.
-  var _rvRptLabels=getObsReportLabels();
+  // Build section arrays from allObs.type (selected obs only), maintaining obsOrder
+  // sequence. This avoids stale unselected IDs in obsOrder.repeated creating a
+  // spurious Repeated section — mirrors the selIds filter in downloadSoftCopy().
+  var _repSet={}, _newSet={};
+  for(var _asi=0;_asi<allObs.length;_asi++){
+    if(allObs[_asi].type==='Repeated') _repSet[allObs[_asi].id]=1; else _newSet[allObs[_asi].id]=1;
+  }
+  var _lRepIds=[], _lNewIds=[], _lSeen={};
+  for(var _ori2=0;_ori2<obsOrder.repeated.length;_ori2++){
+    var _oid2=obsOrder.repeated[_ori2];
+    if(_lSeen[_oid2]) continue;
+    if(_repSet[_oid2]){_lRepIds.push(_oid2); _lSeen[_oid2]=1;}
+    else if(_newSet[_oid2]){_lNewIds.push(_oid2); _lSeen[_oid2]=1;} // type changed to New
+  }
+  for(var _oni2=0;_oni2<obsOrder.new.length;_oni2++){
+    var _onid2=obsOrder.new[_oni2];
+    if(_lSeen[_onid2]) continue;
+    if(_repSet[_onid2]){_lRepIds.push(_onid2);} // type changed to Repeated
+    else if(_newSet[_onid2]){_lNewIds.push(_onid2);}
+    _lSeen[_onid2]=1;
+  }
+  for(var _ani2=0;_ani2<allObs.length;_ani2++){if(!_lSeen[allObs[_ani2].id]){if(allObs[_ani2].type==='Repeated')_lRepIds.push(allObs[_ani2].id);else _lNewIds.push(allObs[_ani2].id);}}
+  // Compute labels using corrected section arrays (same category-grouping as getObsReportLabels)
+  var _rvRptLabels={};
+  var _obsById4Lbl={};
+  var _allBankObs4Lbl=DB&&DB.observations?DB.observations:[];
+  for(var _boi=0;_boi<_allBankObs4Lbl.length;_boi++){_obsById4Lbl[_allBankObs4Lbl[_boi].id]=_allBankObs4Lbl[_boi];}
+  for(var _rki=0;_rki<_retiredObs.length;_rki++){if(!_obsById4Lbl[_retiredObs[_rki].id])_obsById4Lbl[_retiredObs[_rki].id]=_retiredObs[_rki];}
+  for(var _coi=0;_coi<customs.length;_coi++){_obsById4Lbl[customs[_coi].id]=customs[_coi];}
+  for(var _aoi=0;_aoi<allObs.length;_aoi++){_obsById4Lbl[allObs[_aoi].id]=allObs[_aoi];}
+  var _rawSecs=[{ids:_lRepIds},{ids:_lNewIds}];
+  var _lPfxIdx=0;
+  for(var _lsi=0;_lsi<_rawSecs.length;_lsi++){
+    if(!_rawSecs[_lsi].ids||!_rawSecs[_lsi].ids.length) continue;
+    _lPfxIdx++;
+    var _lsids=_rawSecs[_lsi].ids;
+    var _lAOrd=[],_lAGrp={};
+    for(var _lai=0;_lai<_lsids.length;_lai++){
+      var _llid=_lsids[_lai];var _llob=_obsById4Lbl[_llid];if(!_llob)continue;
+      var _llcat=(_llob.category||'Others').trim()||'Others';
+      if(!_lAGrp[_llcat]){_lAOrd.push(_llcat);_lAGrp[_llcat]=[];}
+      _lAGrp[_llcat].push(_llid);
+    }
+    var _lnum=0;
+    for(var _laoi=0;_laoi<_lAOrd.length;_laoi++){
+      var _lgrp=_lAGrp[_lAOrd[_laoi]];
+      for(var _lgoi=0;_lgoi<_lgrp.length;_lgoi++){_lnum++;_rvRptLabels[_lgrp[_lgoi]]=_lPfxIdx+'.'+_lnum;}
+    }
+  }
   var _rvAllObsById={};
   for(var _rvi=0;_rvi<allObs.length;_rvi++) _rvAllObsById[allObs[_rvi].id]=allObs[_rvi];
   var repObs=[],newObs=[];
