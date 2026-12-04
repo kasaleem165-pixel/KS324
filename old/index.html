@@ -707,7 +707,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c9962a;outline-offset
     try{ window.history.replaceState({},'',window.location.pathname); }catch(e){}
   }
 })();
-var APP_BUILD = '04-Dec-2026 R9';
+var APP_BUILD = '04-Dec-2026 R10';
 var APP_VERSION = '02/2026';
 var _BRAINS_IS_OLD_LIVE = true; // hardcoded — controls Old Live UI; absent/false in DEV
 var _MODE_ADMIN = (window.location.search.indexOf('mode=admin')>=0);
@@ -12264,6 +12264,9 @@ function generateIssuedReport(forROCopy){
   // High risk observations for attention box
   var highList=[];
   for(var i=0;i<all.length;i++){if(sensitivityMap[all[i].id]==='High')highList.push(all[i]);}
+  // Sort highList by label numerically so HIGH RISK box shows obs in sequential order
+  function _sortByLabel(arr){arr.sort(function(a,b){var la=labMap[a.id]||'0.0',lb=labMap[b.id]||'0.0';var pa=la.split('.'),pb=lb.split('.');for(var i=0;i<Math.max(pa.length,pb.length);i++){var na=parseInt(pa[i]||0,10),nb=parseInt(pb[i]||0,10);if(na!==nb)return na-nb;}return 0;});}
+  _sortByLabel(highList);
 
   // Sensitivity matrix data
   var mHigh=[], mMH=[], mLM=[], mLow=[];
@@ -12272,6 +12275,9 @@ function generateIssuedReport(forROCopy){
     var s=sensitivityMap[all[i].id]||'';
     if(s==='High')mHigh.push(lbl); else if(s==='M to H')mMH.push(lbl); else if(s==='L to M')mLM.push(lbl); else if(s==='Low')mLow.push(lbl);
   }
+  // Sort sensitivity matrix label arrays numerically
+  function _sortLbls(arr){arr.sort(function(a,b){var pa=a.split('.'),pb=b.split('.');for(var i=0;i<Math.max(pa.length,pb.length);i++){var na=parseInt(pa[i]||0,10),nb=parseInt(pb[i]||0,10);if(na!==nb)return na-nb;}return 0;});}
+  _sortLbls(mHigh);_sortLbls(mMH);_sortLbls(mLM);_sortLbls(mLow);
 
   function e(s){return esc(s||'');}
 
@@ -13672,19 +13678,28 @@ function generateIssuedReport(forROCopy){
     +'    return;\n'
     +'  }\n'
     +'  var showRisk=(filter==="resolved"||filter==="unresolved");\n'
-    +'  var rows=filtered.map(function(o){\n'
+    +'  // Sort by label numerically then group by category\n'
+    +'  filtered.sort(function(a,b){var pa=a.num.split("."),pb=b.num.split(".");for(var i=0;i<Math.max(pa.length,pb.length);i++){var na=parseInt(pa[i]||0,10),nb=parseInt(pb[i]||0,10);if(na!==nb)return na-nb;}return 0;});\n'
+    +'  var _kCats={},_kCatOrd=[];\n'
+    +'  for(var _ki=0;_ki<filtered.length;_ki++){var _kc=filtered[_ki].cat||"Others";if(!_kCats[_kc]){_kCats[_kc]=[];_kCatOrd.push(_kc);}_kCats[_kc].push(filtered[_ki]);}\n'
+    +'  function _kpiObsHtml(o){\n'
     +'    var badge=showRisk?\'<span class="risk \'+o.risk+\'">\'+( RISK_LABELS[o.risk]||o.risk)+\'</span> \':\'\'\n'
     +'    var resBadge=o.resolved?\'<span style="color:var(--low);font-size:.7rem;font-weight:700;margin-left:.4rem">&#10004; Resolved</span>\':\'\'\n'
     +'    return \'<div class="kpi-obs-item" style="background:\'+RISK_BG[o.risk]+\';border-color:\'+RISK_COLORS[o.risk]+\'">\'\n'
     +'      +\'<span class="obs-num-sm">\'+o.num+\'</span>\'\n'
     +'      +badge\n'
     +'      +\'<span style="flex:1;font-weight:600">\'+o.title+resBadge+\'</span>\'\n'
-    +'      +\'<div class="obs-cat">\'+o.cat+\'</div>\'\n'
     +'      +\'<div style="margin-top:.4rem;display:flex;gap:.5rem;flex-wrap:wrap">\'\n'
     +'      +\'<button class="det-btn" onclick="kpiDetail(\\\'\'+o.id+\'\\\')" style="font-size:.7rem;padding:.2rem .65rem">&#9660; Detail</button>\'\n'
     +'      +\'<button class="rep-btn" onclick="kpiReport(\\\'\'+o.id+\'\\\')" style="font-size:.7rem;padding:.2rem .65rem">&#128196; View as in Report</button>\'\n'
     +'      +\'</div></div>\';\n'
-    +'  }).join("");\n'
+    +'  }\n'
+    +'  var rows="";\n'
+    +'  for(var _kci=0;_kci<_kCatOrd.length;_kci++){\n'
+    +'    var _kcName=_kCatOrd[_kci],_kcObs=_kCats[_kcName];\n'
+    +'    rows+=\'<div style="font-weight:700;color:#1a3557;font-size:.78rem;text-transform:uppercase;letter-spacing:.4px;padding:.35rem .6rem;background:#e8edf4;border-radius:4px;margin:.6rem 0 .3rem">\'+_kcName+\'</div>\';\n'
+    +'    for(var _koi=0;_koi<_kcObs.length;_koi++) rows+=_kpiObsHtml(_kcObs[_koi]);\n'
+    +'  }\n'
     +'  document.getElementById("modalTitle").innerHTML=title;\n'
     +'  document.getElementById("modalBody").innerHTML=\'<div class="kpi-obs-list">\'+rows+\'</div>\';\n'
     +'  document.getElementById("repModal").classList.add("active");\n'
@@ -25158,7 +25173,7 @@ function rcmCloseDetail(){
 
 <div id="dev-footer" style="position:fixed;bottom:0;left:0;right:0;z-index:8000;background:rgba(7,21,42,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-top:1px solid rgba(201,150,42,.25);padding:4px 16px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,Arial,sans-serif;pointer-events:none">
   <div style="font-size:9.5px;color:rgba(255,255,255,.35);letter-spacing:.3px">&#169; 2026 Beaconhouse Group &mdash; S&amp;A Internal Use Only</div>
-  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R9 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
+  <div id="dev-footer-build" style="font-size:9.5px;color:rgba(255,255,255,.45);letter-spacing:.3px">Build: 04-Dec-2026 R10 &nbsp;<span style="background:#27ae60;color:#fff;font-weight:700;font-size:9px;border-radius:3px;padding:1px 5px;letter-spacing:.5px">OLD</span></div>
   <div style="font-size:9.5px;color:rgba(201,150,42,.7);letter-spacing:.3px">Developed by <strong style="color:#c9962a">Kamran Saleem</strong> &nbsp;&bull;&nbsp; Senior Manager Systems &amp; Audit</div>
 </div>
 
