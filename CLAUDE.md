@@ -220,6 +220,24 @@ Daily use:
 4. BRAINS shows "Cloud Settings configured automatically!" → auditor logs in normally
 5. Cloud sync ready — no manual setup needed
 
+## RBAF Rule — Observations (MANDATORY)
+
+Whenever a new observation is added to `DB.observations`, or the title/text/keywords of an existing observation are edited:
+
+1. **Immediately check its RBAF keyword coverage** as part of the same change
+2. Run the observation's keywords against all `SRR_*` mappings (around line 11268 in both files)
+3. Confirm it maps to the **correct** risk register — not just any match, the right one
+4. If no match exists or the match is wrong, **fix the `SRR_*` keyword list in the same commit** — never leave an observation with a missing or incorrect RBAF assignment
+5. Apply to **both LIVE and DEV** whenever observations are touched
+
+**Quick test** (Python):
+```python
+# Check keyword match for a new obs against SRR_* kw lists
+# See session Dec 2026 for the test script pattern
+```
+
+---
+
 ## ES5-Only Rule (CRITICAL — all code changes)
 - **No arrow functions** (`=>`) — use `function(){}` instead
 - **No `const`/`let`** — use `var` only
