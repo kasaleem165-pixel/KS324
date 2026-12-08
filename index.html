@@ -12747,18 +12747,25 @@ function generateIssuedReport(forROCopy){
     return h;
   }
 
-  // Build category groups preserving obsOrder sequence (first-appearance category order)
+  // Canonical category order matching the BRAINS observation bank
+  var _CAT_ORDER=["Branch Imprest, Payments & Accounts","Cash and Bank","Recruitment, Payroll & Employee Record","Student Record","Fixed Assets","Library","Science Laboratory","Safety & Security","Wellbeing Programme","Others"];
+
+  // Build category groups sorted by canonical BRAINS category order
   function _catGroups(list){
-    var order=[], groups={};
+    var groups={};
     for(var _cgi=0;_cgi<list.length;_cgi++){
       var _cgc=list[_cgi].category||'Others';
-      if(!groups[_cgc]){groups[_cgc]=[];order.push(_cgc);}
+      if(!groups[_cgc]) groups[_cgc]=[];
       groups[_cgc].push(list[_cgi]);
     }
+    var order=[];
+    for(var _co=0;_co<_CAT_ORDER.length;_co++){if(groups[_CAT_ORDER[_co]])order.push(_CAT_ORDER[_co]);}
+    var catKeys=Object.keys(groups);
+    for(var _cu=0;_cu<catKeys.length;_cu++){if(order.indexOf(catKeys[_cu])<0)order.push(catKeys[_cu]);}
     return {order:order,groups:groups};
   }
 
-  // Build synopsis tables — Section 1 / Section 2 with category sub-headers within each
+  // Build synopsis tables with collapsible category groups
   function synTable(list, secLabel, secId){
     if(!list.length) return '';
     var cg=_catGroups(list);
@@ -12766,14 +12773,21 @@ function generateIssuedReport(forROCopy){
     h+='<div style="font-weight:700;color:var(--primary);margin-bottom:.8rem">'+secLabel+' <span style="font-weight:400;font-size:.8rem;color:var(--muted)">('+list.length+' observations)</span></div>';
     for(var _sci=0;_sci<cg.order.length;_sci++){
       var _scc=cg.order[_sci]; var _scl=cg.groups[_scc];
-      var _scmt=(_sci===0)?'0':'1rem';
-      h+='<div class="cat-header" style="font-size:.8rem;font-weight:800;color:var(--primary);letter-spacing:.4px;text-transform:uppercase;padding:.45rem .6rem;border-left:3px solid var(--accent);background:#f4f6f9;margin:'+_scmt+' 0 .3rem">'+e(_scc)+'</div>';
+      var _stid=secId+'-st-'+_sci;
+      h+='<div class="cat-group" id="'+_stid+'-wrap">';
+      h+='<div class="cat-header cat-toggle" onclick="toggleCatGroup(\''+_stid+'\')">'
+        +'<span class="cat-toggle-arrow collapsed" id="'+_stid+'-arrow">&#9660;</span>'
+        +e(_scc)
+        +'<span class="cat-toggle-count">('+_scl.length+' obs)</span>'
+        +'</div>';
+      h+='<div class="cat-group-body collapsed" id="'+_stid+'-body">';
       h+='<table class="syn-table" style="margin-bottom:.4rem"><thead><tr>'
         +'<th style="width:48px">#</th><th>Observation</th><th style="width:88px">Auditor Risk</th>'
         +'<th style="width:100px">Residual Risk</th><th style="width:110px">Materiality</th>'
         +'<th style="width:60px">Ref.</th><th style="width:90px">Detail</th></tr></thead><tbody>';
       for(var _ssi=0;_ssi<_scl.length;_ssi++) h+=synRow(_scl[_ssi]);
       h+='</tbody></table>';
+      h+='</div></div>';
     }
     h+='</div>';
     return h;
@@ -13371,7 +13385,7 @@ function generateIssuedReport(forROCopy){
     // Top nav
     +'<nav class="topnav">'
     +'<div class="brand">Beaconhouse &nbsp;<span>Systems &amp; Audit</span></div>'
-    +'<div style="display:flex;align-items:center;gap:.5rem"><a href="#synopsis">Synopsis</a><a href="#repeated-cards">Repeated</a><a href="#new-cards">New Findings</a>'+(annexures.length?'<a href="#annexures">Annexures</a>':'')+((isReview||forROCopy)&&wcList.length?'<a id="amend-nav-link" href="#" onclick="openAmendModal();return false;" style="color:#27ae60;font-weight:800">&#10003; Amendments</a>':'')+'<a href="#methodology">Methodology</a></div>'
+    +'<div style="display:flex;align-items:center;gap:.5rem"><a href="#synopsis">Synopsis</a><a href="#repeated-syn">Repeated</a><a href="#new-syn">New Findings</a>'+(annexures.length?'<a href="#annexures">Annexures</a>':'')+((isReview||forROCopy)&&wcList.length?'<a id="amend-nav-link" href="#" onclick="openAmendModal();return false;" style="color:#27ae60;font-weight:800">&#10003; Amendments</a>':'')+'<a href="#methodology">Methodology</a></div>'
     +(isReview?'<span style="font-size:.8rem;font-weight:700;color:#c8960c;letter-spacing:.5px">'+stageLabel.toUpperCase()+'</span>':'')
     +(forROCopy&&!isReview?'<button onclick="saveDraftResponses()" style="padding:.35rem 1rem;background:#c8960c;color:#fff;border:none;border-radius:20px;font-size:.8rem;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.3px">&#128190; Save My Responses</button>':'')
     +'</nav>\n'
@@ -13385,7 +13399,7 @@ function generateIssuedReport(forROCopy){
         sn+='<span class="subnav-label">Repeated</span>';
         for(var _sri=0;_sri<repCg.order.length;_sri++){
           var _src=repCg.order[_sri];
-          var _srid='repeated-cards-cg-'+_sri;
+          var _srid='repeated-syn-st-'+_sri;
           sn+='<a href="#'+_srid+'-wrap" onclick="snExpand(\''+_srid+'\')">'+e(_src)+'</a>';
         }
         sn+='</div>';
@@ -13395,7 +13409,7 @@ function generateIssuedReport(forROCopy){
         sn+='<span class="subnav-label">New Findings</span>';
         for(var _sni=0;_sni<newCg.order.length;_sni++){
           var _snc=newCg.order[_sni];
-          var _snid='new-cards-cg-'+_sni;
+          var _snid='new-syn-st-'+_sni;
           sn+='<a href="#'+_snid+'-wrap" onclick="snExpand(\''+_snid+'\')">'+e(_snc)+'</a>';
         }
         sn+='</div>';

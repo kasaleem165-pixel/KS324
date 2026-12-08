@@ -12662,18 +12662,25 @@ function generateIssuedReport(forROCopy){
     return h;
   }
 
-  // Build category groups preserving obsOrder sequence (first-appearance category order)
+  // Canonical category order matching the BRAINS observation bank
+  var _CAT_ORDER=["Branch Imprest, Payments & Accounts","Cash and Bank","Recruitment, Payroll & Employee Record","Student Record","Fixed Assets","Library","Science Laboratory","Safety & Security","Wellbeing Programme","Others"];
+
+  // Build category groups sorted by canonical BRAINS category order
   function _catGroups(list){
-    var order=[], groups={};
+    var groups={};
     for(var _cgi=0;_cgi<list.length;_cgi++){
       var _cgc=list[_cgi].category||'Others';
-      if(!groups[_cgc]){groups[_cgc]=[];order.push(_cgc);}
+      if(!groups[_cgc]) groups[_cgc]=[];
       groups[_cgc].push(list[_cgi]);
     }
+    var order=[];
+    for(var _co=0;_co<_CAT_ORDER.length;_co++){if(groups[_CAT_ORDER[_co]])order.push(_CAT_ORDER[_co]);}
+    var catKeys=Object.keys(groups);
+    for(var _cu=0;_cu<catKeys.length;_cu++){if(order.indexOf(catKeys[_cu])<0)order.push(catKeys[_cu]);}
     return {order:order,groups:groups};
   }
 
-  // Build synopsis tables — Section 1 / Section 2 with category sub-headers within each
+  // Build synopsis tables with collapsible category groups
   function synTable(list, secLabel, secId){
     if(!list.length) return '';
     var cg=_catGroups(list);
@@ -12681,20 +12688,27 @@ function generateIssuedReport(forROCopy){
     h+='<div style="font-weight:700;color:var(--primary);margin-bottom:.8rem">'+secLabel+' <span style="font-weight:400;font-size:.8rem;color:var(--muted)">('+list.length+' observations)</span></div>';
     for(var _sci=0;_sci<cg.order.length;_sci++){
       var _scc=cg.order[_sci]; var _scl=cg.groups[_scc];
-      var _scmt=(_sci===0)?'0':'1rem';
-      h+='<div class="cat-header" style="font-size:.8rem;font-weight:800;color:var(--primary);letter-spacing:.4px;text-transform:uppercase;padding:.45rem .6rem;border-left:3px solid var(--accent);background:#f4f6f9;margin:'+_scmt+' 0 .3rem">'+e(_scc)+'</div>';
+      var _stid=secId+'-st-'+_sci;
+      h+='<div class="cat-group" id="'+_stid+'-wrap">';
+      h+='<div class="cat-header cat-toggle" onclick="toggleCatGroup(\''+_stid+'\')">'
+        +'<span class="cat-toggle-arrow collapsed" id="'+_stid+'-arrow">&#9660;</span>'
+        +e(_scc)
+        +'<span class="cat-toggle-count">('+_scl.length+' obs)</span>'
+        +'</div>';
+      h+='<div class="cat-group-body collapsed" id="'+_stid+'-body">';
       h+='<table class="syn-table" style="margin-bottom:.4rem"><thead><tr>'
         +'<th style="width:48px">#</th><th>Observation</th><th style="width:88px">Auditor Risk</th>'
         +'<th style="width:100px">Residual Risk</th><th style="width:110px">Materiality</th>'
         +'<th style="width:60px">Ref.</th><th style="width:90px">Detail</th></tr></thead><tbody>';
       for(var _ssi=0;_ssi<_scl.length;_ssi++) h+=synRow(_scl[_ssi]);
       h+='</tbody></table>';
+      h+='</div></div>';
     }
     h+='</div>';
     return h;
   }
 
-  // Build full obs cards section with category sub-headers within each section
+  // Build full obs cards section with collapsible category groups
   function cardSection(list, secLabel, secId){
     if(!list.length) return '';
     var cg=_catGroups(list);
@@ -12702,8 +12716,16 @@ function generateIssuedReport(forROCopy){
     h+='<div class="section-title">'+secLabel+'</div>';
     for(var _cci=0;_cci<cg.order.length;_cci++){
       var _ccc=cg.order[_cci]; var _ccl=cg.groups[_ccc];
-      h+='<div class="cat-header">'+e(_ccc)+'</div>';
+      var _cgid=secId+'-cg-'+_cci;
+      h+='<div class="cat-group" id="'+_cgid+'-wrap">';
+      h+='<div class="cat-header cat-toggle" onclick="toggleCatGroup(\''+_cgid+'\')">'
+        +'<span class="cat-toggle-arrow collapsed" id="'+_cgid+'-arrow">&#9660;</span>'
+        +e(_ccc)
+        +'<span class="cat-toggle-count">('+_ccl.length+' obs)</span>'
+        +'</div>';
+      h+='<div class="cat-group-body collapsed" id="'+_cgid+'-body">';
       for(var _coi=0;_coi<_ccl.length;_coi++) h+=obsCard(_ccl[_coi]);
+      h+='</div></div>';
     }
     h+='</div>';
     return h;
@@ -13210,6 +13232,16 @@ function generateIssuedReport(forROCopy){
     +'  .back-link{display:inline-flex;align-items:center;gap:.35rem;color:var(--primary);font-size:.8rem;font-weight:600;text-decoration:none;margin-top:.5rem;padding:.3rem .75rem;border:1px solid var(--border);border-radius:20px;background:#fff;transition:all .2s}.back-link:hover{background:var(--primary);color:#fff;border-color:var(--primary)}\n'
     +'  .sec-divider{border:none;border-top:2px solid var(--border);margin:2.5rem 0}\n'
     +'  .cat-header{background:linear-gradient(90deg,#eef1f7,#f7f9fc);border-left:4px solid var(--primary);padding:.5rem .9rem;font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--primary);border-radius:0 6px 6px 0;margin:1.2rem 0 .6rem}\n'
+    +'  .cat-toggle{cursor:pointer;user-select:none;display:flex;align-items:center;gap:.6rem;transition:background .15s}.cat-toggle:hover{background:linear-gradient(90deg,#dde3ef,#edf1f7)}\n'
+    +'  .cat-toggle-arrow{font-size:.65rem;color:var(--primary);transition:transform .2s;flex-shrink:0}.cat-toggle-arrow.collapsed{transform:rotate(-90deg)}\n'
+    +'  .cat-toggle-count{font-size:.72rem;font-weight:400;color:var(--muted);margin-left:auto;letter-spacing:0;text-transform:none}\n'
+    +'  .cat-group-body{transition:none}.cat-group-body.collapsed{display:none}\n'
+    +'  .subnav{background:#0f2944;padding:.35rem 2rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,.1);position:sticky;top:54px;z-index:998;min-height:36px}\n'
+    +'  .subnav-label{font-size:.68rem;color:#7fb3d3;text-transform:uppercase;letter-spacing:.6px;font-weight:700;padding-right:.6rem;border-right:1px solid rgba(255,255,255,.2);margin-right:.2rem;flex-shrink:0}\n'
+    +'  .subnav a{color:#a8c8e0;text-decoration:none;font-size:.74rem;padding:.18rem .6rem;border-radius:4px;white-space:nowrap;transition:background .15s,color .15s}.subnav a:hover{background:rgba(200,150,12,.25);color:var(--accent)}\n'
+    +'  @media(max-width:640px){.subnav{padding:.3rem 1rem}}\n'
+    +'  .obs-block{scroll-margin-top:100px}\n'
+    +'  .cat-group{scroll-margin-top:95px}\n'
     +'  .ann-table{width:100%;border-collapse:collapse;font-size:.82rem}.ann-table th{background:var(--primary);color:#fff;padding:.5rem .7rem;text-align:left;font-size:.75rem}.ann-table td{padding:.45rem .7rem;border-bottom:1px solid var(--border)}.ann-table tr:nth-child(even) td{background:#f7f9fc}\n'
     +'  .stat-table{width:100%;border-collapse:collapse;font-size:.88rem}.stat-table th{background:var(--primary);color:#fff;padding:.55rem .8rem;text-align:center;font-size:.78rem}.stat-table td{padding:.5rem .8rem;border:1px solid var(--border);text-align:center}.stat-table tr:nth-child(even) td{background:#f7f9fc}.stat-table .total-row td{background:var(--primary);color:#fff;font-weight:700}\n'
     +'  .matrix-wrap{overflow-x:auto}.matrix{border-collapse:collapse;font-size:.8rem;min-width:520px}.matrix td{border:1px solid var(--border);padding:.6rem .8rem;text-align:center}\n'
@@ -13227,7 +13259,7 @@ function generateIssuedReport(forROCopy){
     +'  .modal-section{border-left:3px solid var(--border);padding:.5rem .9rem;line-height:1.65;white-space:pre-wrap;word-break:break-word}.modal-section.ms-find{border-color:var(--accent);background:#fffdf5}.modal-section.ms-rec{border-color:var(--low);background:#f5fdf7}.modal-section.ms-resp{border-color:var(--lm);background:#f3f9ff}.modal-section.ms-view{border-color:var(--mh);background:#fffaf0}.modal-section.ms-action{border-color:var(--low);background:#e9f7ef;font-weight:600}\n'
     +'  .modal-srcnote{font-size:.7rem;color:var(--muted);text-align:right;margin-top:.5rem;border-top:1px solid var(--border);padding-top:.5rem}\n'
     +'  footer{background:var(--primary);color:#7fb3d3;text-align:center;padding:1.5rem;font-size:.78rem;margin-top:3rem}footer strong{color:#fff}\n'
-    +'  @media print{.topnav,.back-link,.det-btn,.rep-btn,.rv-panel,.rv-action-bar{display:none}.acc-body,.detail-row{display:block!important}.detail-panel{border:1px solid #ccc}}\n'
+    +'  @media print{.topnav,.subnav,.back-link,.det-btn,.rep-btn,.rv-panel,.rv-action-bar{display:none}.acc-body,.detail-row,.cat-group-body{display:block!important}.detail-panel{border:1px solid #ccc}}\n'
     +'  @media(max-width:640px){.cover h1{font-size:1.4rem}.topnav a{display:none}}\n'
     +(isReview
       ?'  .rv-panel{margin-top:1.1rem;border-top:2px solid #b0c8f0;padding-top:1rem;background:#f8fbff;border-radius:0 0 8px 8px;padding:1rem}\n'
@@ -13273,6 +13305,33 @@ function generateIssuedReport(forROCopy){
     +(isReview?'<span style="font-size:.8rem;font-weight:700;color:#c8960c;letter-spacing:.5px">'+stageLabel.toUpperCase()+'</span>':'')
     +(forROCopy&&!isReview?'<button onclick="saveDraftResponses()" style="padding:.35rem 1rem;background:#c8960c;color:#fff;border:none;border-radius:20px;font-size:.8rem;font-weight:700;cursor:pointer;font-family:inherit;letter-spacing:.3px">&#128190; Save My Responses</button>':'')
     +'</nav>\n'
+
+    // Sub-nav: category quick-jump links for Repeated and New sections
+    +(function(){
+      var sn='';
+      var repCg=_catGroups(repeated); var newCg=_catGroups(newObs);
+      if(repCg.order.length>0){
+        sn+='<div class="subnav" id="subnav-rep">';
+        sn+='<span class="subnav-label">Repeated</span>';
+        for(var _sri=0;_sri<repCg.order.length;_sri++){
+          var _src=repCg.order[_sri];
+          var _srid='repeated-syn-st-'+_sri;
+          sn+='<a href="#'+_srid+'-wrap" onclick="snExpand(\''+_srid+'\')">'+e(_src)+'</a>';
+        }
+        sn+='</div>';
+      }
+      if(newCg.order.length>0){
+        sn+='<div class="subnav" id="subnav-new">';
+        sn+='<span class="subnav-label">New Findings</span>';
+        for(var _sni=0;_sni<newCg.order.length;_sni++){
+          var _snc=newCg.order[_sni];
+          var _snid='new-syn-st-'+_sni;
+          sn+='<a href="#'+_snid+'-wrap" onclick="snExpand(\''+_snid+'\')">'+e(_snc)+'</a>';
+        }
+        sn+='</div>';
+      }
+      return sn;
+    }())
 
     // Cover
     +'<div class="cover" id="top">'
@@ -13616,6 +13675,25 @@ function generateIssuedReport(forROCopy){
     +'  var open=body.classList.toggle("open");\n'
     +'  var arr=hdr.querySelector(".acc-arrow");\n'
     +'  if(arr)arr.classList.toggle("open",open);\n'
+    +'}\n'
+
+    // toggleCatGroup — expand/collapse a category group
+    +'function toggleCatGroup(cgid){\n'
+    +'  var body=document.getElementById(cgid+"-body");\n'
+    +'  var arrow=document.getElementById(cgid+"-arrow");\n'
+    +'  if(!body)return;\n'
+    +'  var collapsed=body.classList.toggle("collapsed");\n'
+    +'  if(arrow){if(collapsed)arrow.classList.add("collapsed");else arrow.classList.remove("collapsed");}\n'
+    +'}\n'
+
+    // snExpand — ensure category group is expanded when clicking sub-nav link
+    +'function snExpand(cgid){\n'
+    +'  var body=document.getElementById(cgid+"-body");\n'
+    +'  var arrow=document.getElementById(cgid+"-arrow");\n'
+    +'  if(body&&body.classList.contains("collapsed")){\n'
+    +'    body.classList.remove("collapsed");\n'
+    +'    if(arrow)arrow.classList.remove("collapsed");\n'
+    +'  }\n'
     +'}\n'
 
     // smoothScrollTo
