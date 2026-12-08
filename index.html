@@ -12331,11 +12331,45 @@ function generateIssuedReport(forROCopy){
       +'</div>';
   }
 
-  // KPI counts
+  // KPI counts — current audit
   var kpi={High:0,mh:0,lm:0,Low:0,total:all.length};
   for(var i=0;i<all.length;i++){
     var s=sensitivityMap[all[i].id]||'';
     if(s==='High')kpi.High++; else if(s==='M to H')kpi.mh++; else if(s==='L to M')kpi.lm++; else if(s==='Low')kpi.Low++;
+  }
+
+  // Last audit KPI counts — from uploaded previous report (ra_loadedReports docxSens)
+  var lastKpi=null;
+  var _lkRpts=window.ra_loadedReports||[];
+  for(var _lki=_lkRpts.length-1;_lki>=0;_lki--){
+    if(_lkRpts[_lki].docxSens){
+      lastKpi={High:0,mh:0,lm:0,Low:0,total:0};
+      var _lkDs=_lkRpts[_lki].docxSens;
+      var _lkCats=Object.keys(_lkDs);
+      for(var _lkc=0;_lkc<_lkCats.length;_lkc++){
+        var _lkSm=_lkDs[_lkCats[_lkc]]; var _lkSvs=Object.keys(_lkSm);
+        for(var _lks=0;_lks<_lkSvs.length;_lks++){
+          var _lkV=_lkSm[_lkSvs[_lks]]||0;
+          lastKpi.total+=_lkV;
+          if(_lkSvs[_lks]==='High')lastKpi.High+=_lkV;
+          else if(_lkSvs[_lks]==='M to H')lastKpi.mh+=_lkV;
+          else if(_lkSvs[_lks]==='L to M')lastKpi.lm+=_lkV;
+          else if(_lkSvs[_lks]==='Low')lastKpi.Low+=_lkV;
+        }
+      }
+      break;
+    }
+  }
+  function _lkLine(cur,last,field){
+    if(!last)return'<div class="kpi-hint">click to view</div>';
+    var lv=last[field]; var diff=cur-lv;
+    var arr=diff>0?'&#9650;':diff<0?'&#9660;':'';
+    var col=diff>0?'#c0392b':diff<0?'#27ae60':'#888';
+    return'<div class="kpi-hint">click to view</div>'
+      +'<div style="font-size:.62rem;color:#666;margin-top:.3rem;border-top:1px dashed #d0d8e4;padding-top:.3rem">'
+      +'Last audit: <strong>'+lv+'</strong>'
+      +(diff!==0?'&nbsp;<span style="color:'+col+';font-weight:700">'+arr+' '+(diff>0?'+':'')+diff+'</span>':'')
+      +'</div>';
   }
   var roBH={ro:{last:0,res:0,unres:0,newO:0,newRes:0,newUnres:0,totalUnres:0},bh:{last:0,res:0,unres:0,newO:0,newRes:0,newUnres:0,totalUnres:0}};
   for(var i=0;i<all.length;i++){
@@ -13362,11 +13396,11 @@ function generateIssuedReport(forROCopy){
 
     // KPI tiles
     +'<div class="kpi-row">'
-    +'<div class="kpi red kpi-btn" onclick="openKpiModal(\'high\')" title="Click to view High Risk"><div class="num">'+kpi.High+'</div><div class="lbl">High Risk</div><div class="kpi-hint">click to view</div></div>'
-    +'<div class="kpi org kpi-btn" onclick="openKpiModal(\'mh\')" title="Click to view Medium-High"><div class="num">'+kpi.mh+'</div><div class="lbl">Medium-High</div><div class="kpi-hint">click to view</div></div>'
-    +'<div class="kpi blu kpi-btn" onclick="openKpiModal(\'lm\')" title="Click to view Low-Medium"><div class="num">'+kpi.lm+'</div><div class="lbl">Low-Medium</div><div class="kpi-hint">click to view</div></div>'
-    +'<div class="kpi grn kpi-btn" onclick="openKpiModal(\'low\')" title="Click to view Low Risk"><div class="num">'+kpi.Low+'</div><div class="lbl">Low Risk</div><div class="kpi-hint">click to view</div></div>'
-    +'<div class="kpi kpi-btn" style="border-top:3px solid var(--primary)" onclick="openKpiModal(\'unresolved\')" title="All Unresolved"><div class="num" style="color:var(--primary)">'+totTU+'</div><div class="lbl">Total Unresolved</div><div class="kpi-hint">click to view</div></div>'
+    +'<div class="kpi red kpi-btn" onclick="openKpiModal(\'high\')" title="Click to view High Risk"><div class="num">'+kpi.High+'</div><div class="lbl">High Risk</div>'+_lkLine(kpi.High,lastKpi,'High')+'</div>'
+    +'<div class="kpi org kpi-btn" onclick="openKpiModal(\'mh\')" title="Click to view Medium-High"><div class="num">'+kpi.mh+'</div><div class="lbl">Medium-High</div>'+_lkLine(kpi.mh,lastKpi,'mh')+'</div>'
+    +'<div class="kpi blu kpi-btn" onclick="openKpiModal(\'lm\')" title="Click to view Low-Medium"><div class="num">'+kpi.lm+'</div><div class="lbl">Low-Medium</div>'+_lkLine(kpi.lm,lastKpi,'lm')+'</div>'
+    +'<div class="kpi grn kpi-btn" onclick="openKpiModal(\'low\')" title="Click to view Low Risk"><div class="num">'+kpi.Low+'</div><div class="lbl">Low Risk</div>'+_lkLine(kpi.Low,lastKpi,'Low')+'</div>'
+    +'<div class="kpi kpi-btn" style="border-top:3px solid var(--primary)" onclick="openKpiModal(\'unresolved\')" title="All Unresolved"><div class="num" style="color:var(--primary)">'+totTU+'</div><div class="lbl">Total Unresolved</div>'+_lkLine(totTU,lastKpi,'total')+'</div>'
     +'<div class="kpi kpi-btn" style="border-top:3px solid var(--low)" onclick="openKpiModal(\'resolved\')" title="Resolved This Cycle"><div class="num" style="color:var(--low)">'+totAllRes+'</div><div class="lbl">Resolved This Cycle</div><div class="kpi-hint">click to view</div></div>'
     +'</div>'
 
