@@ -12207,25 +12207,12 @@ function generateIssuedReport(forROCopy){
   var _irSeen={};for(var _irs=0;_irs<repeated.length;_irs++)_irSeen[repeated[_irs].id]=1;for(var _irns=0;_irns<newObs.length;_irns++)_irSeen[newObs[_irns].id]=1;
   for(var a=0;a<all.length;a++){var _irEx=all[a];if(_irSeen[_irEx.id])continue;var _irT=(obsTypeMap[_irEx.id]||'New').toLowerCase();if(_irT==='repeated')repeated.push(_irEx);else newObs.push(_irEx);}
 
-  // Assign numbered labels e.g. 1.1, 1.2, 2.1, 2.2 — dynamic prefix skips empty sections
+  // Assign numbered labels sequentially in obsOrder display order
+  // e.g. repeated[0]=1.1, repeated[1]=1.2 ... newObs[0]=2.1, newObs[1]=2.2
   var labMap={};
-  function assignLabels(list, sec){
-    var n=0;
-    var grp=buildCatGroupsFor(list);
-    for(var ci=0;ci<grp.catOrder.length;ci++){
-      var obs=grp.cats[grp.catOrder[ci]];
-      for(var oi=0;oi<obs.length;oi++){n++;labMap[obs[oi].id]=sec+'.'+n;}
-    }
-  }
   var _irPfx=0;
-  if(repeated.length){_irPfx++;assignLabels(repeated,_irPfx);}
-  if(newObs.length){_irPfx++;assignLabels(newObs,_irPfx);}
-  // Override with getObsReportLabels() so labels match the BRAINS report screen exactly.
-  // labMap uses buildCatGroupsFor (catOrderByDef) while BRAINS uses getObsReportLabels
-  // (first-appearance category order + all obsOrder entries including unselected gaps).
-  // Safety-net obs not in obsOrder keep their labMap entry as fallback.
-  var _irRptLabels=getObsReportLabels();
-  for(var _irlk in _irRptLabels){if(_irRptLabels.hasOwnProperty(_irlk))labMap[_irlk]=_irRptLabels[_irlk];}
+  if(repeated.length){_irPfx++;for(var _la=0;_la<repeated.length;_la++)labMap[repeated[_la].id]=_irPfx+'.'+(_la+1);}
+  if(newObs.length){_irPfx++;for(var _lb=0;_lb<newObs.length;_lb++)labMap[newObs[_lb].id]=_irPfx+'.'+(_lb+1);}
 
   // ── Observation Summary Panel (for review copies only) ───────────────────
   var summaryPanelHtml='';
