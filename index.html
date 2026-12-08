@@ -2466,6 +2466,7 @@ var respBHMap= {};   // {obsId: Head of School response}
 var respROMap= {};   // {obsId: RO/HO Supervisor response (formal review chain)}
 var respHistory   = {}; // {obsId: [{round,response,loadedAt}]} — previous rounds kept for audit trail
 var respAttachMap = {}; // {obsId: [{name,type,dataUrl}]} — files attached by auditee as evidence
+var respRefMap    = {}; // {obsId: string} — supporting document reference typed by auditee
 var respSectROMap={};// {obsId: RO section head response (from RO Copy)}
 var respSectHOMap={};// {obsId: HO section head response (from HO Copy)}
 var obsNotesMap={};  // {obsId: branch-specific notes/tables text}
@@ -4890,6 +4891,7 @@ function captureSession() {
     respROMap: respROMap,
     respHistory:   respHistory,
     respAttachMap: respAttachMap,
+    respRefMap   : respRefMap,
     respSectROMap: respSectROMap,
     respSectHOMap: respSectHOMap,
     obsNotesMap: obsNotesMap,
@@ -4963,6 +4965,7 @@ function restoreSession(sess) {
   respROMap     = sess.respROMap     || {};
   respHistory   = sess.respHistory   || {};
   respAttachMap = sess.respAttachMap || {};
+  respRefMap    = sess.respRefMap    || {};
   respSectROMap = sess.respSectROMap || {};
   respSectHOMap = sess.respSectHOMap || {};
   obsNotesMap     = sess.obsNotesMap     || {};
@@ -6110,6 +6113,14 @@ function renderRpt(){
           h+='<span style="font-size:13px;font-weight:700;color:#1a6030">'+esc(etaVal)+'</span>';
           h+='</div>';
         }
+        // Supporting Document Reference (from auditee copy)
+        var refVal=respRefMap[o.id]||'';
+        if(refVal){
+          h+='<div style="margin-top:6px;padding:6px 11px;background:#fff8f0;border:1px solid #d0a870;border-radius:6px;display:flex;align-items:center;gap:10px">';
+          h+='<span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#8a4000;white-space:nowrap">&#128206; Supporting Doc Ref:</span>';
+          h+='<span style="font-size:13px;font-weight:600;color:#8a4000">'+esc(refVal)+'</span>';
+          h+='</div>';
+        }
       }
       // 5 & 6: Assessment-driven (after response load) or original mode
       if(responseLoaded){
@@ -7007,7 +7018,7 @@ function showClearSessionModal(){
 
 function _performFullClear(){
   // Data maps
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   roCustomApprovals={}; hoCustomApprovals={}; pendingAmendments={};
   // SRR / Risk Mapping state
@@ -7063,7 +7074,7 @@ function _performFullClear(){
 function doClear(){
   if(!confirm('Clear all selected observations and reset the report draft? Branch information will be kept.'))return;
   // Clear only observation selections and report content — keep branch/header fields intact
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   if(typeof srr_flagged!=='undefined') srr_flagged={};
   if(typeof srr_reassigned!=='undefined') srr_reassigned={};
@@ -9453,6 +9464,11 @@ function downloadSoftCopy(){
     h+='<input type="text" name="eta_'+esc(o.id)+'" style="flex:1;border:none;border-bottom:2px solid #1a6030;background:transparent;padding:3px 6px;font-family:Inter,sans-serif;font-size:13px;font-weight:600;color:#1a6030;outline:none" placeholder="State estimated time frame...">';
     h+='</div>';
     h+='</div>';
+    // Supporting Document Reference
+    h+='<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #c8d8e8">';
+    h+='<div style="font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#8a4000;margin-bottom:5px">&#128206; Supporting Document Reference <span style="font-size:9px;color:#888;font-weight:400;text-transform:none">(Optional &mdash; e.g. Invoice_Jan2026.pdf &mdash; send via email/WhatsApp)</span></div>';
+    h+='<input type="text" name="ref_'+esc(o.id)+'" style="width:100%;box-sizing:border-box;border:none;border-bottom:1px solid #c8a060;background:transparent;padding:4px 2px;font-family:Inter,sans-serif;font-size:12.5px;color:#8a4000;outline:none" placeholder="State file name / reference to be sent separately...">';
+    h+='</div>';
     // Evidence attachments
     h+='<div style="margin-top:10px;padding-top:8px;border-top:1px dashed #c8d8e8">';
     h+='<div style="font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#5b3fa0;margin-bottom:6px">&#128206; Attach Evidence Files <span style="font-size:9px;color:#888;font-weight:400;text-transform:none">(Optional — max 5 files, 8 MB total)</span></div>';
@@ -9687,7 +9703,7 @@ function downloadSoftCopy(){
   // Collect all editable fields
   softHtml+='function collectData(){\n';
   softHtml+='  var d={};\n';
-  softHtml+='  document.querySelectorAll("textarea[name],input[name^=\\"eta_\\"]").forEach(function(el){if(el.name)d[el.name]=el.value;});\n';
+  softHtml+='  document.querySelectorAll("textarea[name],input[name^=\\"eta_\\"],input[name^=\\"ref_\\"]").forEach(function(el){if(el.name)d[el.name]=el.value;});\n';
   softHtml+='  // Embed attachments per observation\n';
   softHtml+='  Object.keys(_attStore).forEach(function(id){if(_attStore[id]&&_attStore[id].length) d["attach_"+id]=_attStore[id];});\n';
   softHtml+='  return d;\n';
@@ -9722,7 +9738,7 @@ function downloadSoftCopy(){
   softHtml+='    if(!el) return false;\n';
   softHtml+='    var d=JSON.parse(el.textContent||el.innerHTML);\n';
   softHtml+='    if(!d||typeof d!=="object") return false;\n';
-  softHtml+='    var hasData=Object.keys(d).some(function(k){return (k.indexOf("resp_")===0||k.indexOf("eta_")===0||k.indexOf("attach_")===0)&&d[k];});\n';
+  softHtml+='    var hasData=Object.keys(d).some(function(k){return (k.indexOf("resp_")===0||k.indexOf("eta_")===0||k.indexOf("attach_")===0||k.indexOf("ref_")===0)&&d[k];});\n';
   softHtml+='    if(!hasData) return false;\n';
   softHtml+='    restoreData(d);\n';
   softHtml+='    return true;\n';
@@ -9974,7 +9990,7 @@ function downloadSoftCopy(){
   softHtml+='}\n';
   // Wire up all events on load
   softHtml+='(function(){\n';
-  softHtml+='  document.querySelectorAll("textarea[name],input[name^=\\"eta_\\"]").forEach(function(el){\n';
+  softHtml+='  document.querySelectorAll("textarea[name],input[name^=\\"eta_\\"],input[name^=\\"ref_\\"]").forEach(function(el){\n';
   softHtml+='    el.addEventListener("input",function(){autoSave();updateProgress();});\n';
   softHtml+='  });\n';
   softHtml+='  autoLoad();\n';
@@ -10766,6 +10782,9 @@ function loadAuditeeFile(evt){
           } else if(rnm.indexOf('attach_')===0){
             var attId=rnm.slice(7);
             if(rval&&rval.length) respAttachMap[attId]=rval;
+          } else if(rnm.indexOf('ref_')===0){
+            var refId=rnm.slice(4);
+            if(rval) respRefMap[refId]=rval;
           }
         }
         window._isFollowUpLoad = _isFollowUpFile;
@@ -11721,6 +11740,9 @@ function finalizeReport(){
     // ETR — Estimated Time to Resolve (from auditee copy)
     var etaFin=etaMap[o.id]||'';
     if(etaFin){h+='<div style="margin:6px 0 10px;padding:6px 11px;background:#f0faf4;border:1px solid #90d0a8;border-left:4px solid #1a6030;border-radius:0 5px 5px 0;display:flex;align-items:center;gap:10px;font-size:12px"><strong style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#1a6030;white-space:nowrap">&#9200; Est. Time to Resolve:</strong> <span style="font-weight:700;color:#1a6030">'+esc(etaFin)+'</span></div>';}
+    // Supporting Document Reference (from auditee copy)
+    var refFin=respRefMap[o.id]||'';
+    if(refFin){h+='<div style="margin:6px 0 10px;padding:6px 11px;background:#fff8f0;border:1px solid #d0a870;border-left:4px solid #8a4000;border-radius:0 5px 5px 0;display:flex;align-items:center;gap:10px;font-size:12px"><strong style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#8a4000;white-space:nowrap">&#128206; Supporting Doc Ref:</strong> <span style="font-weight:600;color:#8a4000">'+esc(refFin)+'</span></div>';}
     if(responseLoaded&&aStatus){
       h+='<div style="margin:8px 0;padding:6px 10px;background:#eef4ff;border:1px solid #4a7fc1;border-radius:4px;font-size:11px;font-weight:700;color:#1a3a5c">Auditor Assessment: '+(aStatus==='agreed'?'Agreed by Auditee':aStatus==='resolved'?'Resolved':'Not Agreed by Auditee')+'</div>';
       if(aStatus==='agreed') h+='<div style="padding:8px 12px;background:#e6f7e6;border-left:3px solid #3a8a3a;border-radius:0 4px 4px 0;font-size:12px;color:#2a5a2a;font-weight:600;margin-bottom:6px">&#10003; Accepted by Auditee</div>';
@@ -15360,7 +15382,7 @@ function loadDemoData(){
   var hasData = Object.keys(selIds).length > 0;
 
   // --- Clear existing (inline, no confirm prompt) ---
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   _raReportsClear();
   responseLoaded=false; _wfSentAuditee=false; _wfReceivedBack=false; _wfSentRO=false; _wfSentDraft=false;
