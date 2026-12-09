@@ -16061,7 +16061,7 @@ function ra_handleFilePick(input){
             var selectedBr=(document.getElementById('ra-sel_branch')||{}).value||'';
             var detBr=sess.formData&&sess.formData.brname?sess.formData.brname:ra_detectBranchInText(text,selectedBr);
             var certain=!!(sess.formData&&sess.formData.brname);
-            ra_addLoadedReport(file.name,date,sess,text,detBr,certain);
+            ra_addLoadedReport(file.name,date,sess,text,detBr,certain,ra_sessToDocxSens(sess));
           }catch(err){ ra_toast('Could not read JSON: '+file.name); }
         };
         r.readAsText(file);
@@ -16101,6 +16101,19 @@ function ra_handleFilePick(input){
   input.value='';
 }
 
+function ra_sessToDocxSens(sess){
+  if(!sess||!sess.sensitivityMap) return null;
+  var selIds=sess.selIds||{}; var sensMap=sess.sensitivityMap;
+  var counts={'_all':{'High':0,'M to H':0,'L to M':0,'Low':0}};
+  var ids=Object.keys(selIds);
+  for(var i=0;i<ids.length;i++){
+    if(!selIds[ids[i]]) continue;
+    var s=sensMap[ids[i]];
+    if(s&&counts['_all'][s]!==undefined) counts['_all'][s]++;
+  }
+  var tot=counts['_all']['High']+counts['_all']['M to H']+counts['_all']['L to M']+counts['_all']['Low'];
+  return tot>0?counts:null;
+}
 function ra_addLoadedReport(name,date,sess,text,detectedBranch,isCertain,docxSens,docxObsList,docxOutstanding){
   for(var i=0;i<ra_loadedReports.length;i++){
     if(ra_loadedReports[i].name===name){ ra_toast(name+' is already loaded.'); return; }
