@@ -5090,11 +5090,16 @@ function fmtTs(iso){
 
 function showVersionHistory(){
   idbGet(VH_KEY, [], function(sessions){
-    _renderVersionHistory(sessions);
+    var curBrcode=(document.getElementById('brcode')||{}).value||'';
+    _renderVersionHistory(sessions, curBrcode);
   });
 }
-function _renderVersionHistory(sessions){
+function _renderVersionHistory(sessions, filterBrcode){
   sessions.sort(function(a,b){return (b.ver||0)-(a.ver||0);}); // newest first
+  var allCount=sessions.length;
+  if(filterBrcode){
+    sessions=sessions.filter(function(s){return (s.formData&&s.formData.brcode||'')==filterBrcode;});
+  }
 
   var rows='';
   if(!sessions.length){
@@ -5128,7 +5133,7 @@ function _renderVersionHistory(sessions){
     '<div class="vh-box">'+
     '<div class="vh-head"><h3>&#128190; Save &amp; Version History</h3><button onclick="closeVH()">&#10005;</button></div>'+
     '<div class="vh-body">'+
-    '<p>Up to <strong>'+MAX_VERSIONS+' versions</strong> are kept in <strong>IndexedDB</strong> (large capacity — no 5 MB limit). When the limit is reached, the oldest version is removed automatically. Always export a .json file for permanent backup.</p>'+
+    '<p>Up to <strong>'+MAX_VERSIONS+' versions</strong> are kept in <strong>IndexedDB</strong> (large capacity — no 5 MB limit). When the limit is reached, the oldest version is removed automatically. Always export a .json file for permanent backup.'+(filterBrcode?' <em style="color:#888">Showing versions for current branch only ('+sessions.length+' of '+allCount+' total).</em>':'')+'</p>'+
     '<div class="vh-list">'+rows+'</div>'+
     '</div>'+
     '<div class="vh-autosave"><span class="vh-dot"></span><span id="autosave-ts">Last saved: '+lastSave+'</span></div>'+
