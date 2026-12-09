@@ -4848,7 +4848,7 @@ function getHdrVals(){
 // ============================================================
 // SESSION SAVE / VERSION HISTORY  (max 6 versions in localStorage)
 // ============================================================
-var MAX_VERSIONS = 6;
+var MAX_VERSIONS = 3;
 var VH_KEY = 'bss_sessions';
 
 function captureSession() {
@@ -4924,7 +4924,9 @@ function captureSession() {
     obsAmendments: (function(){ try{ return JSON.parse(localStorage.getItem(DB_AMEND_KEY)||'{}'); }catch(e){ return {}; } })(),
     obsExtensions: (function(){ try{ return JSON.parse(localStorage.getItem(DB_EXT_KEY)||'[]'); }catch(e){ return []; } })(),
     _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })(),
-    _pfWaivers: (function(){ var w=window._pfWaivers||{}; var out={}; for(var k in w){if(w.hasOwnProperty(k))out[k]=w[k];} return out; })()
+    _pfWaivers: (function(){ var w=window._pfWaivers||{}; var out={}; for(var k in w){if(w.hasOwnProperty(k))out[k]=w[k];} return out; })(),
+    ra_loadedReports: (window.ra_loadedReports||[]).map(function(rp){return {name:rp.name,date:rp.date,text:rp.text||'',detectedBranch:rp.detectedBranch||'',docxSens:rp.docxSens||null,docxObsList:(rp.docxObsList||[]).slice()};}),
+    ra_state: (function(){ try{return localStorage.getItem(RA_STATE_KEY)||'';}catch(e){return '';} })()
   };
   // Merge any pending issuance metadata without triggering a full restoreSession
   if(_issueSessionMeta){
@@ -5044,11 +5046,19 @@ function restoreSession(sess) {
   if(sess._rvMeta && sess._rvMeta.status) _rvCurrentMeta = sess._rvMeta;
   // Load observation locks for this branch session (async, non-blocking)
   if(typeof _lkOnSessionLoad==='function') _lkOnSessionLoad();
+  // Restore RA loaded reports from version snapshot
+  if(sess.ra_loadedReports&&sess.ra_loadedReports.length){
+    window.ra_loadedReports=(sess.ra_loadedReports||[]).map(function(rp){var obsL=(rp.docxObsList||[]).slice();return {name:rp.name,date:rp.date,sess:null,text:rp.text||'',detectedBranch:rp.detectedBranch||'',docxSens:rp.docxSens||null,docxObsList:obsL};});
+    idbSet(RA_IDB_KEY,sess.ra_loadedReports);
+    if(typeof ra_renderLoadedFilesList==='function') ra_renderLoadedFilesList();
+  }
+  if(sess.ra_state){try{localStorage.setItem(RA_STATE_KEY,sess.ra_state);}catch(e){}}
 }
 
 function saveVersion(cb) {
   idbGet(VH_KEY, [], function(sessions){
     var sess = captureSession();
+    var curBrcode=(sess.formData&&sess.formData.brcode)||'';
     var selCount = Object.keys(selIds).length;
     var pids=Object.keys(window.pendingSel||{});
     for(var pi=0;pi<pids.length;pi++){if(window.pendingSel[pids[pi]].checked)selCount++;}
@@ -5057,9 +5067,11 @@ function saveVersion(cb) {
     for(var i=0;i<sessions.length;i++){if((sessions[i].ver||0)>maxVer)maxVer=sessions[i].ver||0;}
     sess.ver = maxVer + 1;
     var deleted = null;
-    if(sessions.length >= MAX_VERSIONS){
-      sessions.sort(function(a,b){return (a.ver||0)-(b.ver||0);});
-      deleted = sessions.shift();
+    var brSess=sessions.filter(function(s){return ((s.formData&&s.formData.brcode)||'')==curBrcode;});
+    if(brSess.length>=MAX_VERSIONS){
+      brSess.sort(function(a,b){return (a.ver||0)-(b.ver||0);});
+      deleted=brSess[0];
+      sessions=sessions.filter(function(s){return (s.ver||0)!==deleted.ver;});
     }
     sessions.push(sess);
     idbSet(VH_KEY, sessions, function(){
@@ -5281,7 +5293,9 @@ function importSessionFile(e){
         var max=0;for(var i=0;i<sessions.length;i++){if((sessions[i].ver||0)>max)max=sessions[i].ver||0;}
         sess.ver=max+1;
         sess.ts=new Date().toISOString();
-        if(sessions.length>=MAX_VERSIONS){sessions.sort(function(a,b){return (a.ver||0)-(b.ver||0);});sessions.shift();}
+        var _ibc=(sess.formData&&sess.formData.brcode)||'';
+        var _ibr=sessions.filter(function(s){return ((s.formData&&s.formData.brcode)||'')==_ibc;});
+        if(_ibr.length>=MAX_VERSIONS){_ibr.sort(function(a,b){return (a.ver||0)-(b.ver||0);});sessions=sessions.filter(function(s){return (s.ver||0)!==_ibr[0].ver;});}
         sessions.push(sess);
         idbSet(VH_KEY,sessions,function(){
           restoreSession(sess);
