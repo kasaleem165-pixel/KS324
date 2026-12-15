@@ -4154,7 +4154,9 @@ function _getFormulaCfg(){
   var d={wtSens:0.40,wtOutstanding:0.40,wtComplexity:0.20,
     srHigh:1.00,srMtoH:0.64,srLtoM:0.40,srLow:0.20,
     complexityDefault:50,
-    areaWeights:defAW};
+    areaWeights:defAW,
+    sensSugW1:60,sensSugW2:25,sensSugW3:15,
+    sensSugHigh:0.85,sensSugMtoH:0.60,sensSugLtoM:0.38};
   try{
     var s=localStorage.getItem('_BRAINS_FORMULA_CFG');
     if(s){
@@ -4173,6 +4175,12 @@ function _getFormulaCfg(){
           if(p.areaWeights[_ak]!==undefined) d.areaWeights[_ak]=parseFloat(p.areaWeights[_ak])||0;
         }
       }
+      if(p.sensSugW1!==undefined)    d.sensSugW1=parseInt(p.sensSugW1)||d.sensSugW1;
+      if(p.sensSugW2!==undefined)    d.sensSugW2=parseInt(p.sensSugW2)||d.sensSugW2;
+      if(p.sensSugW3!==undefined)    d.sensSugW3=parseInt(p.sensSugW3)||d.sensSugW3;
+      if(p.sensSugHigh!==undefined)  d.sensSugHigh=parseFloat(p.sensSugHigh)||d.sensSugHigh;
+      if(p.sensSugMtoH!==undefined)  d.sensSugMtoH=parseFloat(p.sensSugMtoH)||d.sensSugMtoH;
+      if(p.sensSugLtoM!==undefined)  d.sensSugLtoM=parseFloat(p.sensSugLtoM)||d.sensSugLtoM;
     }
   }catch(e){}
   return d;
@@ -4257,55 +4265,57 @@ function getSuggestedSens(obsId){
 }
 
 function getSuggestedSensDetail(obsId){
-  var cfg=_getSensSettings();
+  var fc=_getFormulaCfg();
+  var srMap={High:fc.srHigh,'M to H':fc.srMtoH,'L to M':fc.srLtoM,Low:fc.srLow};
+  var w1=fc.sensSugW1/100, w2=fc.sensSugW2/100, w3=fc.sensSugW3/100;
 
-  // ── Signal 1: Finding Gravity (Diligent base × Materiality amplifier) — max 50 ──
-  var count=instCountMap[obsId]||0;
-  var amount=instAmountMap[obsId]||0;
-  var obsEl=document.getElementById('oe-'+obsId);
-  if(obsEl&&obsEl.value){
-    var lines=obsEl.value.split('\n'),tblRows=0;
-    for(var i=0;i<lines.length;i++){
-      var ln=lines[i].trim();
-      if(ln.indexOf('|')===-1)continue;
-      if(/^\|[\s\-:|]+\|?\s*$/.test(ln))continue;
-      tblRows++;
+  // ── Factor 1: Historical Sensitivity (average rating from previous reports) ──
+  // No suggestion if no previous reports are loaded (first-time audit)
+  var histRatings=[];
+  for(var _ri=0;_ri<ra_loadedReports.length;_ri++){
+    var _rp=ra_loadedReports[_ri];
+    if(_rp.sess&&_rp.sess.sensitivityMap&&_rp.sess.selIds){
+      var _sval=_rp.sess.sensitivityMap[obsId];
+      if(_sval&&srMap[_sval]!==undefined&&(_rp.sess.selIds[obsId]||_rp.sess.obsTypeMap)){
+        histRatings.push(srMap[_sval]);
+      }
     }
-    if(tblRows>1){var dr=tblRows-1;if(dr>count)count=dr;}
   }
-  var dilD=_getDiligentScore(obsId);
-  var base=dilD?Math.min(1.0,((dilD.avgImpact*0.6)+(dilD.avgLikelihood*0.4))/5):0.5;
-  var instAmp=count>=cfg.instHigh?2.0:count>=cfg.instMid?1.6:count>=cfg.instLow?1.2:count>=2?0.9:count>=1?0.7:0.5;
-  var amtAmp=amount>=cfg.amtHigh?2.0:amount>=cfg.amtMid?1.6:amount>=cfg.amtLow?1.2:amount>0?0.7:0.5;
-  var amplifier=Math.max(instAmp,amtAmp);
-  var gravityScore=Math.min(50,Math.round(base*amplifier*50));
-  var gravityBasis='Area base '+Math.round(base*100)+'%'+(count>0?', '+count+' instance'+(count!==1?'s':''):'')+(amount>0?', Rs.'+amount.toLocaleString():'')+(count===0&&amount===0?', no fieldwork data yet':'');
+  if(histRatings.length===0) return null; // No suggestion for first-time audits
+  var histAvg=0;
+  for(var _hi=0;_hi<histRatings.length;_hi++) histAvg+=histRatings[_hi];
+  histAvg=histAvg/histRatings.length;
+  // Normalize to 0-1 (srHigh is max possible)
+  var histNorm=Math.min(1.0, histAvg/(fc.srHigh||1.0));
+  var histBasis=histRatings.length+' previous report'+(histRatings.length!==1?'s':'')+' (avg weight '+histAvg.toFixed(2)+')';
 
-  // ── Signal 2: Repeat of this specific observation — max 20 ──
-  var repCount=_getObsRepeatCount(obsId);
-  var repeatScore=repCount>=3?20:repCount>=2?13:repCount>=1?7:0;
-  var repeatBasis=repCount>0?('Found in '+repCount+' previous report'+(repCount!==1?'s':'')):'Not seen in previous reports';
-
-  // ── Signal 3: COSO Component — max 10 ──
-  var coso=cosoMap[obsId]||'';
-  var cosoScore=coso?(cfg.cosoWeights[coso]||0):0;
-  var cosoBasis=coso?('COSO: '+coso+' ('+cosoScore+' pts)'):'No COSO component assigned';
-
-  // ── Signal 4: Branch History (area-level) — max 20 ──
-  var hist=_getBranchHistory(obsId);
-  var histScore=0,histBasis='No branch history loaded';
-  if(hist.total>0){
-    histScore=Math.min(20,Math.round((hist.obs/Math.max(hist.total,1))*10+(hist.obs>0?(hist.repeated/hist.obs)*10:0)));
-    histBasis=hist.obs+' occurrence'+(hist.obs!==1?'s':'')+' in branch history'+(hist.repeated>0?', '+hist.repeated+' repeated':'');
+  // ── Factor 2: Area Weight (from Formula Settings) ──
+  var obs=_getObsRecord(obsId);
+  var cat=obs?obs.category||'':'';
+  var maxAW=0;
+  for(var _awi=0;_awi<_AREA_WEIGHT_KEYS.length;_awi++){
+    var _awv=fc.areaWeights[_AREA_WEIGHT_KEYS[_awi]]||0;
+    if(_awv>maxAW) maxAW=_awv;
   }
+  var areaWt=cat?(fc.areaWeights[cat]||0):0;
+  var areaNorm=maxAW>0?Math.min(1.0,areaWt/maxAW):0;
+  var areaBasis=cat?('Area: '+cat+' (weight '+areaWt.toFixed(2)+')'):'No category assigned';
 
-  var total=gravityScore+repeatScore+cosoScore+histScore;
-  var rating=total>=70?'High':total>=45?'M to H':total>=20?'L to M':total>0?'Low':null;
-  return {rating:rating,score:total,
-    gravityScore:gravityScore, gravityBasis:gravityBasis,
-    repeatScore:repeatScore,   repeatBasis:repeatBasis,
-    cosoScore:cosoScore,       cosoBasis:cosoBasis,
-    histScore:histScore,       histBasis:histBasis};
+  // ── Factor 3: Branch Complexity Score ──
+  var branchName=(document.getElementById('sess-branch')||{}).value||'';
+  var cpxScore=ra_getComplexityScore(branchName);
+  if(cpxScore===null||cpxScore===undefined) cpxScore=fc.complexityDefault;
+  var cpxNorm=Math.min(1.0, Math.max(0, cpxScore/100));
+  var cpxBasis='Complexity score: '+cpxScore+'/100'+(cpxScore===fc.complexityDefault?' (default)':'');
+
+  // ── Weighted combination ──
+  var score=Math.round(((w1*histNorm)+(w2*areaNorm)+(w3*cpxNorm))*100)/100;
+  var rating=score>=fc.sensSugHigh?'High':score>=fc.sensSugMtoH?'M to H':score>=fc.sensSugLtoM?'L to M':'Low';
+  return {rating:rating, score:score,
+    histNorm:histNorm,   histBasis:histBasis,
+    areaNorm:areaNorm,   areaBasis:areaBasis,
+    cpxNorm:cpxNorm,     cpxBasis:cpxBasis,
+    w1:w1,w2:w2,w3:w3};
 }
 
 function updateFwSuggestion(obsId){
@@ -4316,12 +4326,11 @@ function updateFwSuggestion(obsId){
   var bgMap={High:'#c0392b','M to H':'#e67e22','L to M':'#2980b9',Low:'#27ae60'};
   var c=bgMap[sug]||'#555';
   var already=(cur===sug);
-  var tip='System Score: '+det.score+'/100\n'+
-    'Finding Gravity ('+det.gravityScore+'/50): '+det.gravityBasis+'\n'+
-    'Obs Repeat      ('+det.repeatScore+'/20): '+det.repeatBasis+'\n'+
-    'COSO Component  ('+det.cosoScore+'/10): '+det.cosoBasis+'\n'+
-    'Branch History  ('+det.histScore+'/20): '+det.histBasis;
-  el.innerHTML='<span title="'+tip.replace(/"/g,'&quot;').replace(/\n/g,'&#10;')+'" style="font-size:10px;background:'+c+';color:#fff;border-radius:3px;padding:1px 6px;font-weight:700;margin-left:4px;cursor:help">&#9432; System: '+sug+' ('+det.score+'/100)</span>'
+  var tip='System Score: '+det.score+'\n'+
+    'History ('+Math.round(det.w1*100)+'%): '+det.histBasis+'\n'+
+    'Area Weight ('+Math.round(det.w2*100)+'%): '+det.areaBasis+'\n'+
+    'Complexity ('+Math.round(det.w3*100)+'%): '+det.cpxBasis;
+  el.innerHTML='<span title="'+tip.replace(/"/g,'&quot;').replace(/\n/g,'&#10;')+'" style="font-size:10px;background:'+c+';color:#fff;border-radius:3px;padding:1px 6px;font-weight:700;margin-left:4px;cursor:help">&#9432; System: '+sug+' (score '+det.score+')</span>'
     +(already
       ?'<span style="font-size:10px;color:'+c+';margin-left:4px;font-weight:700">&#10003; Applied</span>'
       :'<button onclick="applySuggestedSens(\''+obsId+'\',\''+sug+'\')" style="font-size:10px;padding:1px 7px;background:#1a3557;color:#fff;border:none;border-radius:3px;cursor:pointer;margin-left:3px;font-family:inherit">Apply</button>');
@@ -30208,6 +30217,47 @@ function _adminRenderFormulaSettings(c){
     +'<div id="_fCfgAwSum" style="font-size:11px;color:#555;margin-top:4px"></div>'
     +'</div>'
 
+    // ── Section 6: Sensitivity Suggestion Formula ─────────────────
+    +'<div style="'+sec+'">'
+    +'<div style="'+hdr+'background:#e8f8ee;color:#1a5230;border-left:4px solid #1a5230">&#127919; Section 6 — Sensitivity Suggestion Formula</div>'
+    +'<div style="font-size:11.5px;color:#555;margin-bottom:14px;line-height:1.6">Controls the new <strong>3-factor sensitivity suggestion</strong> shown during fieldwork. The system suggests a rating based on: (1) how this observation was rated in previous reports, (2) how important its audit area is, and (3) how complex this branch is. <strong>The three contribution weights must add up to 100%.</strong> No suggestion is made if no previous reports are loaded (first-time audit).</div>'
+
+    +'<div style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Contribution Weights (%)</div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">'
+    +'<div style="background:#e8f8ee;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#1a5230">W1 — Sensitivity History</label>'
+    +'<input id="_fCfg_ssW1" type="number" value="'+fc.sensSugW1+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 60% — weight of past sensitivity ratings</div></div>'
+    +'<div style="background:#fdf4e0;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#7a4800">W2 — Area Weight</label>'
+    +'<input id="_fCfg_ssW2" type="number" value="'+fc.sensSugW2+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 25% — weight of audit area importance</div></div>'
+    +'<div style="background:#eaf4fb;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#1a4a6a">W3 — Branch Complexity</label>'
+    +'<input id="_fCfg_ssW3" type="number" value="'+fc.sensSugW3+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 15% — weight of branch complexity score</div></div>'
+    +'</div>'
+    +'<div id="_fCfgSsWarn" style="font-size:11.5px;color:#c0392b;font-weight:700;display:none">&#9888; Contribution weights do not add up to 100% — please correct before saving.</div>'
+    +'<div id="_fCfgSsSum" style="font-size:11px;color:#555;margin-top:2px;margin-bottom:14px"></div>'
+
+    +'<div style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Suggestion Thresholds (combined score 0.00–1.00)</div>'
+    +'<div style="font-size:11px;color:#777;margin-bottom:8px">Score = (W1 &times; history) + (W2 &times; area) + (W3 &times; complexity). Score ranges from 0.00 to 1.00. Rate is High if score &ge; threshold-High, M to H if &ge; threshold-MH, L to M if &ge; threshold-LM, otherwise Low.</div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">'
+    +'<div style="background:#fde8e8;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#9b1a1a">High (&ge;)</label>'
+    +'<input id="_fCfg_ssHigh" type="number" value="'+fc.sensSugHigh+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 0.85</div></div>'
+    +'<div style="background:#fff0e0;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#b04400">M to H (&ge;)</label>'
+    +'<input id="_fCfg_ssMtoH" type="number" value="'+fc.sensSugMtoH+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 0.60</div></div>'
+    +'<div style="background:#fffbe0;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#806000">L to M (&ge;)</label>'
+    +'<input id="_fCfg_ssLtoM" type="number" value="'+fc.sensSugLtoM+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 0.38 (below = Low)</div></div>'
+    +'</div>'
+    +'</div>'
+
     +'<div style="display:flex;gap:10px;align-items:center;padding-top:4px">'
     +'<button onclick="_adminSaveFormulaSettings()" style="padding:9px 24px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10003; Save All Settings</button>'
     +'<button onclick="_adminResetFormulaSettings()" style="padding:9px 16px;background:#fff;color:#666;border:1px solid #ccc;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Reset to Defaults</button>'
@@ -30219,6 +30269,17 @@ function _adminRenderFormulaSettings(c){
     +'<button onclick="var _ov=document.getElementById(\'_adminPanelOverlay\');if(_ov)_ov.parentNode.removeChild(_ov);ra_showMethodology();" style="padding:8px 18px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:Inter,sans-serif">&#128196; Open RA Methodology</button>'
     +'</div>'
     +_adminFormulaExample(fc);
+}
+
+function _sensSugCheckSum(){
+  var w1=parseInt(document.getElementById('_fCfg_ssW1').value)||0;
+  var w2=parseInt(document.getElementById('_fCfg_ssW2').value)||0;
+  var w3=parseInt(document.getElementById('_fCfg_ssW3').value)||0;
+  var sum=w1+w2+w3;
+  var warn=document.getElementById('_fCfgSsWarn');
+  var sumEl=document.getElementById('_fCfgSsSum');
+  if(sumEl) sumEl.textContent='Current total: '+sum+'%';
+  if(warn) warn.style.display=(sum!==100)?'block':'none';
 }
 
 function _awCheckSum(){
@@ -30247,6 +30308,12 @@ function _adminSaveFormulaSettings(){
   var awWarn=document.getElementById('_fCfgAwWarn');
   if(awSum!==1.00){if(awWarn)awWarn.style.display='block';return;}
   if(awWarn)awWarn.style.display='none';
+  var ssW1=parseInt(document.getElementById('_fCfg_ssW1').value)||0;
+  var ssW2=parseInt(document.getElementById('_fCfg_ssW2').value)||0;
+  var ssW3=parseInt(document.getElementById('_fCfg_ssW3').value)||0;
+  var ssWarn=document.getElementById('_fCfgSsWarn');
+  if(ssW1+ssW2+ssW3!==100){if(ssWarn)ssWarn.style.display='block';return;}
+  if(ssWarn)ssWarn.style.display='none';
   var d={};
   d.wtSens=wtS/100;
   d.wtOutstanding=wtO/100;
@@ -30273,6 +30340,12 @@ function _adminSaveFormulaSettings(){
     var _sEl=document.getElementById('_fCfg_aw_'+_si);
     d.areaWeights[_AREA_WEIGHT_KEYS[_si]]=_sEl?Math.round((parseFloat(_sEl.value)||0)*100)/100:_AREA_WEIGHT_DEFAULTS[_AREA_WEIGHT_KEYS[_si]];
   }
+  d.sensSugW1=ssW1;
+  d.sensSugW2=ssW2;
+  d.sensSugW3=ssW3;
+  d.sensSugHigh=parseFloat(document.getElementById('_fCfg_ssHigh').value)||0.85;
+  d.sensSugMtoH=parseFloat(document.getElementById('_fCfg_ssMtoH').value)||0.60;
+  d.sensSugLtoM=parseFloat(document.getElementById('_fCfg_ssLtoM').value)||0.38;
   localStorage.setItem('_BRAINS_FORMULA_CFG',JSON.stringify(d));
   var msg=document.getElementById('_fCfgMsg');
   if(msg){msg.textContent='All settings saved!';setTimeout(function(){msg.textContent='';},2500);}
