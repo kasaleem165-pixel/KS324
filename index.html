@@ -4133,10 +4133,28 @@ function _getObsRecord(obsId){
 }
 
 // ── Sensitivity Settings — read from localStorage with defaults ───────────────
+var _AREA_WEIGHT_KEYS=[
+  'Branch Imprest, Payments & Accounts',
+  'Cash and Bank',
+  'Recruitment, Payroll & Employee Record',
+  'Student Record',
+  'Fixed Assets',
+  'Library',
+  'Science Laboratory',
+  'Safety & Security',
+  'Wellbeing Programme',
+  'Others',
+  'Security'
+];
+var _AREA_WEIGHT_DEFAULTS={'Branch Imprest, Payments & Accounts':0.25,'Cash and Bank':0.10,'Recruitment, Payroll & Employee Record':0.15,'Student Record':0.10,'Fixed Assets':0.10,'Library':0.10,'Science Laboratory':0.05,'Safety & Security':0.05,'Wellbeing Programme':0.00,'Others':0.10,'Security':0.00};
+
 function _getFormulaCfg(){
+  var defAW={};
+  for(var _ki=0;_ki<_AREA_WEIGHT_KEYS.length;_ki++) defAW[_AREA_WEIGHT_KEYS[_ki]]=_AREA_WEIGHT_DEFAULTS[_AREA_WEIGHT_KEYS[_ki]];
   var d={wtSens:0.40,wtOutstanding:0.40,wtComplexity:0.20,
     srHigh:1.00,srMtoH:0.64,srLtoM:0.40,srLow:0.20,
-    complexityDefault:50};
+    complexityDefault:50,
+    areaWeights:defAW};
   try{
     var s=localStorage.getItem('_BRAINS_FORMULA_CFG');
     if(s){
@@ -4149,6 +4167,12 @@ function _getFormulaCfg(){
       if(p.srLtoM!==undefined)          d.srLtoM=parseFloat(p.srLtoM)||d.srLtoM;
       if(p.srLow!==undefined)           d.srLow=parseFloat(p.srLow)||d.srLow;
       if(p.complexityDefault!==undefined) d.complexityDefault=parseInt(p.complexityDefault)||d.complexityDefault;
+      if(p.areaWeights){
+        for(var _aki=0;_aki<_AREA_WEIGHT_KEYS.length;_aki++){
+          var _ak=_AREA_WEIGHT_KEYS[_aki];
+          if(p.areaWeights[_ak]!==undefined) d.areaWeights[_ak]=parseFloat(p.areaWeights[_ak])||0;
+        }
+      }
     }
   }catch(e){}
   return d;
@@ -30163,6 +30187,27 @@ function _adminRenderFormulaSettings(c){
     +'<div style="background:#f4f6fa;border-radius:6px;padding:10px"><label style="'+lbl+'">Info &amp; Communication</label><input id="_fCfg_cosoIC" type="number" value="'+(sc.cosoWeights['Information & Communication']||2)+'" min="0" max="20" style="'+inp+'"><div style="font-size:10px;color:#888;margin-top:3px">Default: 2</div></div>'
     +'</div></div>'
 
+    // ── Section 5: Area Weights ────────────────────────────────
+    +'<div style="'+sec+'">'
+    +'<div style="'+hdr+'background:#fdf4e0;color:#7a4800;border-left:4px solid #c07000">&#9878; Section 5 — Audit Area Weights</div>'
+    +'<div style="font-size:11.5px;color:#555;margin-bottom:12px;line-height:1.6">The relative importance of each audit area. Used in the sensitivity suggestion formula. <strong>Weights must sum to 1.00.</strong> Areas with zero weight are excluded from suggestion calculations.</div>'
+    +(function(){
+      var awH='<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">';
+      for(var _i=0;_i<_AREA_WEIGHT_KEYS.length;_i++){
+        var _k=_AREA_WEIGHT_KEYS[_i];
+        var _v=fc.areaWeights[_k]||0;
+        awH+='<div style="background:#f4f6fa;border-radius:6px;padding:10px">'
+          +'<label style="font-size:10.5px;font-weight:700;color:#444;display:block;margin-bottom:3px">'+_k+'</label>'
+          +'<input id="_fCfg_aw_'+_i+'" type="number" value="'+_v+'" min="0" max="1" step="0.01" style="width:100%;padding:6px 8px;border:1px solid #ccc;border-radius:4px;font-size:13px;box-sizing:border-box" oninput="_awCheckSum()">'
+          +'</div>';
+      }
+      awH+='</div>';
+      return awH;
+    })()
+    +'<div id="_fCfgAwWarn" style="font-size:11.5px;color:#c0392b;font-weight:700;display:none">&#9888; Weights do not add up to 1.00 — please correct before saving.</div>'
+    +'<div id="_fCfgAwSum" style="font-size:11px;color:#555;margin-top:4px"></div>'
+    +'</div>'
+
     +'<div style="display:flex;gap:10px;align-items:center;padding-top:4px">'
     +'<button onclick="_adminSaveFormulaSettings()" style="padding:9px 24px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10003; Save All Settings</button>'
     +'<button onclick="_adminResetFormulaSettings()" style="padding:9px 16px;background:#fff;color:#666;border:1px solid #ccc;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Reset to Defaults</button>'
@@ -30176,6 +30221,19 @@ function _adminRenderFormulaSettings(c){
     +_adminFormulaExample(fc);
 }
 
+function _awCheckSum(){
+  var sum=0;
+  for(var _i=0;_i<_AREA_WEIGHT_KEYS.length;_i++){
+    var el=document.getElementById('_fCfg_aw_'+_i);
+    if(el) sum+=parseFloat(el.value)||0;
+  }
+  sum=Math.round(sum*100)/100;
+  var warn=document.getElementById('_fCfgAwWarn');
+  var sumEl=document.getElementById('_fCfgAwSum');
+  if(sumEl) sumEl.textContent='Current total: '+sum.toFixed(2);
+  if(warn) warn.style.display=(sum!==1.00)?'block':'none';
+}
+
 function _adminSaveFormulaSettings(){
   var wtS=parseInt(document.getElementById('_fCfg_wtSens').value)||0;
   var wtO=parseInt(document.getElementById('_fCfg_wtOut').value)||0;
@@ -30183,6 +30241,12 @@ function _adminSaveFormulaSettings(){
   var warn=document.getElementById('_fCfgWtWarn');
   if(wtS+wtO+wtC!==100){if(warn)warn.style.display='block';return;}
   if(warn)warn.style.display='none';
+  var awSum=0;
+  for(var _ai=0;_ai<_AREA_WEIGHT_KEYS.length;_ai++){var _awEl=document.getElementById('_fCfg_aw_'+_ai);if(_awEl)awSum+=parseFloat(_awEl.value)||0;}
+  awSum=Math.round(awSum*100)/100;
+  var awWarn=document.getElementById('_fCfgAwWarn');
+  if(awSum!==1.00){if(awWarn)awWarn.style.display='block';return;}
+  if(awWarn)awWarn.style.display='none';
   var d={};
   d.wtSens=wtS/100;
   d.wtOutstanding=wtO/100;
@@ -30204,6 +30268,11 @@ function _adminSaveFormulaSettings(){
   d.cosoWeights['Control Activities']=parseInt(document.getElementById('_fCfg_cosoCA').value)||6;
   d.cosoWeights['Monitoring']=parseInt(document.getElementById('_fCfg_cosoM').value)||4;
   d.cosoWeights['Information & Communication']=parseInt(document.getElementById('_fCfg_cosoIC').value)||2;
+  d.areaWeights={};
+  for(var _si=0;_si<_AREA_WEIGHT_KEYS.length;_si++){
+    var _sEl=document.getElementById('_fCfg_aw_'+_si);
+    d.areaWeights[_AREA_WEIGHT_KEYS[_si]]=_sEl?Math.round((parseFloat(_sEl.value)||0)*100)/100:_AREA_WEIGHT_DEFAULTS[_AREA_WEIGHT_KEYS[_si]];
+  }
   localStorage.setItem('_BRAINS_FORMULA_CFG',JSON.stringify(d));
   var msg=document.getElementById('_fCfgMsg');
   if(msg){msg.textContent='All settings saved!';setTimeout(function(){msg.textContent='';},2500);}
