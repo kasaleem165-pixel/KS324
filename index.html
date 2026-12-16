@@ -1886,7 +1886,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
     </div>
 
     <div class="fr"><label>Previous Audit Report Date</label>
-      <input type="date" id="brprev">
+      <input type="date" id="brprev" onchange="_larrFixYear()">
     </div>
 
     <div class="fr"><label>Audit Framework</label>
@@ -3972,18 +3972,38 @@ function setLastRef(id, val) {
 // Builds the agreed LARR auto-fill sentence.
 // obsRef: observation number from prior report e.g. "1.1" (may be empty)
 // year:   4-digit year of the prior report (may be empty)
-function _buildLarrSentence(obsRef, year){
+function _buildLarrSentence(obsRef, year){  // 'year' param kept for API compat but ignored — always use brprev
   var ref = (obsRef||'').trim();
-  // Prefer the "Previous Audit Report Date" header field year — auditor fills this in directly.
-  // Fall back to the loaded-file date year (which is the file's disk timestamp — often wrong).
+  // Always use "Previous Audit Report Date" header field — file disk year is unreliable
   var brprevEl=document.getElementById('brprev');
-  var headerYear=brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'';
-  var yr=(headerYear||(year||'')).trim();
+  var yr=(brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'').trim();
   return 'For prior audit history of this finding, please refer to Observation No.'
     +(ref?' '+ref:' —')
     +' of the last issued Branch Audit Report'
     +(yr?' ('+yr+')':'')
     +' of this branch.';
+}
+
+// Scan lastRefMap and correct any LARR sentences that contain the wrong year.
+// Called after session restore and when brprev changes.
+function _larrFixYear(){
+  var brprevEl=document.getElementById('brprev');
+  var headerYear=brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'';
+  if(!headerYear) return;
+  var ids=Object.keys(lastRefMap);
+  for(var _lfi=0;_lfi<ids.length;_lfi++){
+    var _id=ids[_lfi];
+    var _txt=lastRefMap[_id]||'';
+    if(!_txt||!/please refer/i.test(_txt)) continue;
+    var _refM=_txt.match(/Observation No\. (\S+) of the last/);
+    var _ref=_refM?_refM[1]:'';
+    if(_ref==='—') _ref='';
+    var _newLarr=_buildLarrSentence(_ref,'');
+    if(_newLarr===_txt) continue;
+    lastRefMap[_id]=_newLarr;
+    var _inp=document.getElementById('lr-'+_id);
+    if(_inp&&_inp.value===_txt) _inp.value=_newLarr;
+  }
 }
 
 // Try to auto-fill a LARR sentence for obsId:
@@ -4997,6 +5017,7 @@ function restoreSession(sess) {
   selIds    = sess.selIds    || {};
   obsTypeMap= sess.obsTypeMap|| {};
   lastRefMap= sess.lastRefMap|| {};
+  _larrFixYear(); // Correct any stored LARR sentences that have the wrong year
   firstTimeAudit = sess.firstTimeAudit || false;
   if(typeof _updateRepeatDetectPanel==='function') _updateRepeatDetectPanel();
   annexMap  = sess.annexMap  || {};
@@ -10009,6 +10030,18 @@ function downloadSoftCopy(){
   softHtml+='  if(isDraft){\n';
   softHtml+='    var rawHtml=document.documentElement.outerHTML;\n';
   softHtml+='    rawHtml=rawHtml.replace(/<script[^>]+id="bhs-resp-data"[^>]*>[\\s\\S]*?<\\/script>/i,"");\n';
+  softHtml+='    // Pre-fill textarea values directly in HTML so they display even without JavaScript\n';
+  softHtml+='    var _taKeys=Object.keys(data);\n';
+  softHtml+='    for(var _ni=0;_ni<_taKeys.length;_ni++){\n';
+  softHtml+='      var _n=_taKeys[_ni];\n';
+  softHtml+='      if((_n.indexOf("resp_")===0||_n.indexOf("ref_")===0)&&data[_n]){\n';
+  softHtml+='        var _v=String(data[_n]).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");\n';
+  softHtml+='        rawHtml=rawHtml.replace(\n';
+  softHtml+='          new RegExp("(<textarea[^>]+name=\\""+_n+"\\"[^>]*>)[\\\\s\\\\S]*?(</textarea>)","i"),\n';
+  softHtml+='          function(m,p1,p2){return p1+_v+p2;}\n';
+  softHtml+='        );\n';
+  softHtml+='      }\n';
+  softHtml+='    }\n';
   softHtml+='    var headClose=rawHtml.indexOf("<\\/head>");\n';
   softHtml+='    var injTag=\'<script id="bhs-resp-data" type="application/json">\'+json+\'<\\/script>\';\n';
   softHtml+='    var updatedHtml= headClose!==-1\n';
