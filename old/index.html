@@ -3939,11 +3939,14 @@ function setLastRef(id, val) {
 // Builds the agreed LARR auto-fill sentence.
 // obsRef: observation number from prior report e.g. "1.1" (may be empty)
 // year:   4-digit year of the prior report (may be empty)
-function _buildLarrSentence(obsRef, year){  // 'year' param kept for API compat but ignored — always use brprev
+function _buildLarrSentence(obsRef, year){
   var ref = (obsRef||'').trim();
-  // Always use "Previous Audit Report Date" header field — file disk year is unreliable
+  // Priority 1: brprev header field (auditor explicitly set this — most reliable)
   var brprevEl=document.getElementById('brprev');
-  var yr=(brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'').trim();
+  var brprevYear=(brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'').trim();
+  // Priority 2: year param (from RA detection — reliable source from actual previous report)
+  // Priority 3: blank — NEVER fall back to new Date().getFullYear() (that gives current year, not audit year)
+  var yr=brprevYear||(year?String(year).replace(/[^0-9]/g,'').slice(0,4):'');
   return 'For prior audit history of this finding, please refer to Observation No.'
     +(ref?' '+ref:' —')
     +' of the last issued Branch Audit Report'
@@ -3968,6 +3971,15 @@ function _larrInputBlur(id, el){
 function _larrFixYear(){
   var brprevEl=document.getElementById('brprev');
   var headerYear=brprevEl&&brprevEl.value?brprevEl.value.slice(0,4):'';
+  if(!headerYear){
+    // brprev not set — try year from loaded RA reports (most recent loaded report)
+    var _rpts=window.ra_loadedReports||[];
+    var _bestDate='';
+    for(var _rri=0;_rri<_rpts.length;_rri++){
+      if(_rpts[_rri].date&&_rpts[_rri].date>_bestDate) _bestDate=_rpts[_rri].date;
+    }
+    if(_bestDate) headerYear=String(_bestDate).slice(0,4);
+  }
   if(!headerYear) return;
   var ids=Object.keys(lastRefMap);
   for(var _lfi=0;_lfi<ids.length;_lfi++){
