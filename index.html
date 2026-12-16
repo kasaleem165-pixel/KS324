@@ -3341,7 +3341,7 @@ function renderList(obs, toks, showScore) {
           inner += '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700;background:#d06020;color:#fff;margin-bottom:5px">&#128260; Repeated Observation</span>';
           inner += '<div id="lrx-'+o.id+'" style="display:flex;align-items:center;gap:5px" onclick="event.stopPropagation()">';
           inner += '<span style="font-size:10px;font-weight:700;color:#d06020;white-space:nowrap">LARR:</span>';
-          inner += '<input type="text" id="lr-'+o.id+'" value="'+(lastRefMap[o.id]||'')+'" style="flex:1;font-size:11px;padding:3px 8px;border:1px solid #f0b080;border-radius:6px;font-family:inherit;color:#5a2000;background:#fff8f2" onclick="event.stopPropagation()" oninput="setLastRef(\''+o.id+'\',this.value)">';
+          inner += '<input type="text" id="lr-'+o.id+'" value="'+(lastRefMap[o.id]||'')+'" placeholder="e.g. 1.3  (auto-expanded to standard sentence)" style="flex:1;font-size:11px;padding:3px 8px;border:1px solid #f0b080;border-radius:6px;font-family:inherit;color:#5a2000;background:#fff8f2" onclick="event.stopPropagation()" oninput="setLastRef(\''+o.id+'\',this.value)" onblur="_larrInputBlur(\''+o.id+'\',this)">';
           inner += '</div></div>';
         }
       }
@@ -3982,6 +3982,18 @@ function _buildLarrSentence(obsRef, year){  // 'year' param kept for API compat 
     +' of the last issued Branch Audit Report'
     +(yr?' ('+yr+')':'')
     +' of this branch.';
+}
+
+// Auto-expand bare ref typed by auditor into the full LARR standard sentence.
+// Called onblur from the LARR input boxes in both the selection panel and editing panel.
+function _larrInputBlur(id, el){
+  var v=(el.value||'').trim();
+  if(!v){ setLastRef(id,''); return; }
+  if(!/please refer/i.test(v)){
+    var full=_buildLarrSentence(v,'');
+    el.value=full;
+    setLastRef(id,full);
+  }
 }
 
 // Scan lastRefMap and correct any LARR sentences that contain the wrong year.
@@ -6112,7 +6124,8 @@ function renderRpt(){
         var curLrRef=lastRefMap[o.id]||'';
         h+='<div style="margin:2px 0 6px;padding:6px 9px;background:#fff8f2;border:1px solid #f0c090;border-radius:6px">';
         h+='<div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#8a3000;margin-bottom:4px">&#128196; Last Audit Report Reference (LARR)</div>';
-        h+='<input type="text" id="lr-rpt-'+o.id+'" value="'+esc(curLrRef)+'" placeholder="e.g. Report No. SAB-2024-07" style="width:100%;box-sizing:border-box;font-size:12px;padding:4px 8px;border:1px solid #e0a060;border-radius:4px;font-family:inherit;color:#2a3a50;background:#fff" oninput="setLastRef(\''+o.id+'\',this.value)">';
+        h+='<input type="text" id="lr-rpt-'+o.id+'" value="'+esc(curLrRef)+'" placeholder="Type obs. no. from previous report (e.g. 1.3) — sentence auto-built on save" style="width:100%;box-sizing:border-box;font-size:12px;padding:4px 8px;border:1px solid #e0a060;border-radius:4px;font-family:inherit;color:#2a3a50;background:#fff" oninput="setLastRef(\''+o.id+'\',this.value)" onblur="_larrInputBlur(\''+o.id+'\',this)">';
+        h+='<div style="font-size:10px;color:#9a5000;margin-top:3px">Type the observation number from the previous report (e.g. <strong>1.3</strong>) and click away — the standard sentence is built automatically using the Previous Audit Report Date set in the header.</div>';
         h+='</div>';
       }
       h+='</div>';
