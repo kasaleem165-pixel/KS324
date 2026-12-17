@@ -31120,71 +31120,94 @@ function _brPickerClose(){
 // ============================================================
 function _cwShowPanel(){
   var existingOvl=document.getElementById('_cwOverlay');
-  if(existingOvl){ existingOvl.style.display='flex'; _cwRender(); return; }
+  if(existingOvl){ existingOvl.style.display='flex'; _cwLoadUsers(); return; }
   var ovl=document.createElement('div');
   ovl.id='_cwOverlay';
   ovl.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:12000;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
-  ovl.innerHTML='<div id="_cwBox" style="background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.3);width:460px;max-width:95vw;max-height:85vh;overflow-y:auto;padding:0">'
-    +'<div style="background:#1a3a5c;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between">'
+  ovl.innerHTML='<div id="_cwBox" style="background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.3);width:480px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;padding:0">'
+    +'<div style="background:#1a3a5c;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">'
     +'<span style="font-size:16px;font-weight:700">&#128101; Co-Worker Access</span>'
     +'<button onclick="_cwClose()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:0 4px;line-height:1">&times;</button>'
     +'</div>'
-    +'<div style="padding:18px 20px">'
-    +'<p style="margin:0 0 6px;font-size:13px;color:#444">Auditors on this list can load <strong>your</strong> session on the same branch as a co-worker.</p>'
-    +'<p style="margin:0 0 14px;font-size:12px;color:#888">If this list is empty, any auditor can load your session (default). Once you add a name, only listed auditors can load it.</p>'
-    +'<div style="display:flex;gap:8px;margin-bottom:14px">'
-    +'<input id="_cwNameIn" type="text" placeholder="Enter auditor name exactly as in Cloud Settings" style="flex:1;padding:7px 10px;border:1px solid #cdd7e4;border-radius:5px;font-size:12.5px;font-family:Inter,sans-serif">'
-    +'<button onclick="_cwAdd()" style="padding:7px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12.5px;font-weight:700;cursor:pointer">Add</button>'
+    +'<div style="padding:16px 20px 10px;flex-shrink:0">'
+    +'<p style="margin:0 0 4px;font-size:13px;color:#444">Tick the auditors allowed to load <strong>your</strong> session as a co-worker.</p>'
+    +'<p style="margin:0;font-size:11.5px;color:#888">If nobody is ticked, <em>any</em> auditor can load your session (default). Once you tick at least one, only ticked auditors can load it.</p>'
     +'</div>'
-    +'<div id="_cwList" style="min-height:40px"></div>'
-    +'<div style="margin-top:16px;padding-top:14px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end">'
-    +'<button onclick="_cwClose()" style="padding:7px 18px;background:#f0f4f9;border:1px solid #c8d8ec;border-radius:5px;font-size:12.5px;cursor:pointer">Close</button>'
+    +'<div id="_cwList" style="flex:1;overflow-y:auto;padding:0 20px 10px;min-height:60px"></div>'
+    +'<div style="padding:12px 20px 16px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-end;flex-shrink:0">'
+    +'<button onclick="_cwClose()" style="padding:7px 18px;background:#f0f4f9;border:1px solid #c8d8ec;border-radius:5px;font-size:12.5px;cursor:pointer">Cancel</button>'
     +'<button onclick="_cwSaveAndClose()" style="padding:7px 18px;background:#27ae60;color:#fff;border:none;border-radius:5px;font-size:12.5px;font-weight:700;cursor:pointer">Save &amp; Close</button>'
-    +'</div>'
     +'</div>'
     +'</div>';
   document.body.appendChild(ovl);
-  _cwRender();
-  setTimeout(function(){ var inp=document.getElementById('_cwNameIn'); if(inp) inp.focus(); },100);
+  _cwLoadUsers();
 }
 
-function _cwRender(){
+function _cwLoadUsers(){
   var listEl=document.getElementById('_cwList');
   if(!listEl) return;
-  if(!_coworkAllowed.length){
-    listEl.innerHTML='<p style="color:#999;font-size:12px;text-align:center;padding:10px 0">No co-workers added — all auditors can load your session.</p>';
+  listEl.innerHTML='<p style="color:#888;font-size:12.5px;text-align:center;padding:20px 0">Loading user list&#8230;</p>';
+  _umFetchUsers(function(users,err){
+    if(err||!users){
+      listEl.innerHTML='<p style="color:#c0392b;font-size:12.5px;text-align:center;padding:16px 0">'+(err||'Could not load users.')+'<br><small>Cloud not configured or unreachable.</small></p>';
+      return;
+    }
+    // Filter to auditors only (exclude supervisors, admins, viewers); also exclude self
+    var cfg=_csGetCfg();
+    var mySlug=_csAuditorSlug(cfg);
+    var auditors=[];
+    for(var i=0;i<users.length;i++){
+      var u=users[i];
+      if(u.role!=='auditor') continue;
+      if(_csAuditorSlug({auditor:u.name||u.username})===mySlug) continue; // skip self
+      auditors.push(u.name||u.username);
+    }
+    _cwRender(auditors);
+  });
+}
+
+function _cwRender(auditors){
+  var listEl=document.getElementById('_cwList');
+  if(!listEl) return;
+  if(!auditors||!auditors.length){
+    listEl.innerHTML='<p style="color:#999;font-size:12.5px;text-align:center;padding:16px 0">No other auditors found in the user list.<br><small>Add auditor accounts in Admin Panel &rsaquo; Users first.</small></p>';
     return;
   }
-  var h='<table style="width:100%;border-collapse:collapse">';
-  for(var i=0;i<_coworkAllowed.length;i++){
-    h+='<tr style="border-bottom:1px solid #f0f0f0">'
-      +'<td style="padding:7px 8px;font-size:13px;color:#2c3e50">'+(_coworkAllowed[i].replace(/</g,'&lt;'))+'</td>'
-      +'<td style="padding:7px 8px;text-align:right"><button onclick="_cwRemove('+i+')" style="padding:3px 10px;background:#fdecea;color:#c0392b;border:1px solid #f5c6c6;border-radius:4px;font-size:11.5px;cursor:pointer">Remove</button></td>'
-      +'</tr>';
+  var h='';
+  for(var i=0;i<auditors.length;i++){
+    var name=auditors[i];
+    var slug=_csAuditorSlug({auditor:name});
+    var checked=false;
+    for(var j=0;j<_coworkAllowed.length;j++){
+      if(_csAuditorSlug({auditor:_coworkAllowed[j]})===slug){ checked=true; break; }
+    }
+    h+='<label style="display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid #e8edf4;border-radius:7px;margin-bottom:7px;cursor:pointer;background:'+(checked?'#eef6fb':'#fff')+'" id="_cwRow_'+i+'">'
+      +'<input type="checkbox" id="_cwChk_'+i+'" data-name="'+name.replace(/"/g,'&quot;')+'" '+(checked?'checked':'')+' onchange="_cwToggle('+i+',this)" style="width:16px;height:16px;cursor:pointer;accent-color:#1a3a5c">'
+      +'<span style="font-size:13px;font-weight:600;color:#1a3a5c">'+name.replace(/</g,'&lt;')+'</span>'
+      +'</label>';
   }
-  h+='</table>';
   listEl.innerHTML=h;
 }
 
-function _cwAdd(){
-  var inp=document.getElementById('_cwNameIn');
-  if(!inp) return;
-  var name=inp.value.trim();
-  if(!name){ inp.focus(); return; }
+function _cwToggle(idx, chkEl){
+  var name=chkEl.getAttribute('data-name');
   var slug=_csAuditorSlug({auditor:name});
-  for(var i=0;i<_coworkAllowed.length;i++){
-    // compare as slug to avoid duplicates from different capitalisation
-    if(_csAuditorSlug({auditor:_coworkAllowed[i]})===slug){ inp.value=''; inp.focus(); return; }
+  var row=document.getElementById('_cwRow_'+idx);
+  if(chkEl.checked){
+    // add if not already present
+    var found=false;
+    for(var j=0;j<_coworkAllowed.length;j++){
+      if(_csAuditorSlug({auditor:_coworkAllowed[j]})===slug){ found=true; break; }
+    }
+    if(!found) _coworkAllowed.push(name);
+    if(row) row.style.background='#eef6fb';
+  } else {
+    // remove
+    for(var k=_coworkAllowed.length-1;k>=0;k--){
+      if(_csAuditorSlug({auditor:_coworkAllowed[k]})===slug){ _coworkAllowed.splice(k,1); break; }
+    }
+    if(row) row.style.background='#fff';
   }
-  _coworkAllowed.push(name); // store display name; slug comparison happens at load time
-  inp.value='';
-  _cwRender();
-  inp.focus();
-}
-
-function _cwRemove(idx){
-  _coworkAllowed.splice(idx,1);
-  _cwRender();
 }
 
 function _cwClose(){
