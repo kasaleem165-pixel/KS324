@@ -16411,10 +16411,50 @@ function ra_sessToDocxSens(sess){
   var tot=counts['_all']['High']+counts['_all']['M to H']+counts['_all']['L to M']+counts['_all']['Low'];
   return tot>0?counts:null;
 }
+function ra_sessLabels(sess){
+  if(!sess||!sess.obsOrder||!sess.selIds) return {};
+  var sIds=sess.selIds;
+  var sCustoms=sess.customs||[];
+  var obsById={};
+  var _allBankObs=DB&&DB.observations?DB.observations:[];
+  for(var j=0;j<_allBankObs.length;j++) obsById[_allBankObs[j].id]=_allBankObs[j];
+  for(var rk=0;rk<_retiredObs.length;rk++){if(!obsById[_retiredObs[rk].id]) obsById[_retiredObs[rk].id]=_retiredObs[rk];}
+  for(var ck=0;ck<sCustoms.length;ck++) obsById[sCustoms[ck].id]=sCustoms[ck];
+  var _rawSections=[{ids:sess.obsOrder.repeated||[]},{ids:sess.obsOrder.new||[]}];
+  var sections=[];
+  var _pfxIdx=0;
+  for(var ri=0;ri<_rawSections.length;ri++){
+    var rsids=_rawSections[ri].ids||[];
+    var hasSelObs=false;
+    for(var vi=0;vi<rsids.length;vi++){if(obsById[rsids[vi]]&&sIds[rsids[vi]]){hasSelObs=true;break;}}
+    if(!hasSelObs) continue;
+    _pfxIdx++;
+    sections.push({pfx:String(_pfxIdx),ids:rsids});
+  }
+  var labels={};
+  for(var si=0;si<sections.length;si++){
+    var sec=sections[si];
+    var areaOrder=[],areaGroups={};
+    for(var ai=0;ai<sec.ids.length;ai++){
+      var id=sec.ids[ai];
+      var ob=obsById[id]; if(!ob) continue;
+      var cat=(ob.category||'Others').trim()||'Others';
+      if(!areaGroups[cat]){areaOrder.push(cat);areaGroups[cat]=[];}
+      areaGroups[cat].push(id);
+    }
+    var num=0;
+    for(var ai2=0;ai2<areaOrder.length;ai2++){
+      var grp=areaGroups[areaOrder[ai2]];
+      for(var oi=0;oi<grp.length;oi++){num++;labels[grp[oi]]=sec.pfx+'.'+num;}
+    }
+  }
+  return labels;
+}
 function ra_sessToDocxObsList(sess){
   if(!sess||!sess.selIds) return null;
   var sIds=sess.selIds;
   var ids=Object.keys(sIds);
+  var prevLabels=ra_sessLabels(sess);
   var res=[];
   for(var i=0;i<ids.length;i++){
     if(!sIds[ids[i]]) continue;
@@ -16430,7 +16470,7 @@ function ra_sessToDocxObsList(sess){
     }
     if(!obs||!obs.title) continue;
     var content=(obs.observation||'')+' '+(obs.recommendation||'');
-    res.push({ref:'',title:obs.title,content:content.trim(),catKey:obs.category||'',sens:null});
+    res.push({ref:prevLabels[id]||'',title:obs.title,content:content.trim(),catKey:obs.category||'',sens:null});
   }
   return res.length?res:null;
 }
