@@ -29515,6 +29515,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
       h+='<button type="button" id="_sobDec_a_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'approved\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_aActive?'#1a6030':'#f8f9fa')+';color:'+(_aActive?'#fff':'#555')+';border-color:'+(_aActive?'#1a6030':'#dee2e6')+'">&#10003; Approve</button>';
       h+='<button type="button" id="_sobDec_s_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'suggest\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_sActive?'#7a5500':'#f8f9fa')+';color:'+(_sActive?'#fff':'#555')+';border-color:'+(_sActive?'#7a5500':'#dee2e6')+'">~ Suggest Change</button>';
       h+='<button type="button" id="_sobDec_r_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'reject\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_rActive?'#c0392b':'#f8f9fa')+';color:'+(_rActive?'#fff':'#555')+';border-color:'+(_rActive?'#c0392b':'#dee2e6')+'">&#10007; Reject</button>';
+      var _clearStyle=(_aActive||_sActive||_rActive)?'inline-block':'none';
+      h+='<button type="button" id="_sobDec_clr_'+safeId+'" onclick="_supClearObsDec(\''+safeId+'\',\''+esc(o.id)+'\')" style="display:'+_clearStyle+';'+_decBtnStyle+';background:#f8f9fa;color:#999;border-color:#dee2e6;font-weight:400">&#215; Clear</button>';
       h+='</div>';
       // Decision comment box — shown when Suggest or Reject is selected
       var _decCurCmt=((_exObsDec[o.id]==='suggest'||_exObsDec[o.id]==='reject')&&(rvData.obsDecisionComments||{})[o.id])?((rvData.obsDecisionComments||{})[o.id]):'';
@@ -29635,6 +29637,28 @@ function _supSetObsDec(safeId, dec, obsId){
       cmtBox.style.display='none';
     }
   }
+  // Show/hide Clear button
+  var clrBtn=document.getElementById('_sobDec_clr_'+safeId);
+  if(clrBtn){ clrBtn.style.display=dec?'inline-block':'none'; }
+}
+
+function _supClearObsDec(safeId, obsId){
+  window._supObsDecisions=window._supObsDecisions||{};
+  delete window._supObsDecisions[obsId];
+  var keys=['approved','suggest','reject'];
+  var defs={approved:'_sobDec_a_',suggest:'_sobDec_s_',reject:'_sobDec_r_'};
+  for(var _ki=0;_ki<keys.length;_ki++){
+    var btn=document.getElementById(defs[keys[_ki]]+safeId); if(!btn) continue;
+    btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6';
+  }
+  var card=document.getElementById('_rmcard_'+safeId);
+  if(card){ card.style.borderColor='#e0e8f0'; }
+  var cmtBox=document.getElementById('_sobDecCmtBox_'+safeId);
+  if(cmtBox){ cmtBox.style.display='none'; }
+  var cmtEl=document.getElementById('_sobDecCmt_'+safeId);
+  if(cmtEl){ cmtEl.value=''; }
+  var clrBtn=document.getElementById('_sobDec_clr_'+safeId);
+  if(clrBtn){ clrBtn.style.display='none'; }
 }
 
 function _supSelectDecision(val){
