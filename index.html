@@ -21138,11 +21138,13 @@ function AT_render(){
   if(!trail.length){ list.innerHTML = '<div style="color:#aaa;padding:20px;text-align:center;font-size:12px;">No override events recorded yet.</div>'; return; }
   var typeFilter = (document.getElementById('at-type-filter')||{}).value||'';
   var filtered = typeFilter ? trail.filter(function(e){ return e.type===typeFilter; }) : trail;
+  var summLbl = document.getElementById('at-summary-lbl');
+  if(summLbl) summLbl.textContent = filtered.length + ' of ' + trail.length + ' event' + (trail.length!==1?'s':'');
+  var _AT_LABELS = {sensitivity:'Sensitivity Override', coso:'COSO Change', srr:'Risk Mapping Change', wording:'Wording Edit', review_loaded:'Review Response Loaded'};
+  var _AT_COLS   = {sensitivity:'#c0392b', coso:'#2980b9', srr:'#8e44ad', wording:'#d35400', review_loaded:'#1a7a4a'};
   var html = '';
   filtered.forEach(function(e, i){
     var dt = e.ts ? new Date(e.ts).toLocaleString() : '—';
-    var _AT_LABELS = {sensitivity:'Sensitivity Override', coso:'COSO Change', srr:'Risk Mapping Change', wording:'Wording Edit', review_loaded:'Review Response Loaded'};
-    var _AT_COLS   = {sensitivity:'#c0392b', coso:'#2980b9', srr:'#8e44ad', wording:'#d35400', review_loaded:'#1a7a4a'};
     var typeLabel = _AT_LABELS[e.type]||e.type;
     var typeCol   = _AT_COLS[e.type]||'#555';
     var detail = '';
@@ -21185,17 +21187,38 @@ function _AT_esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
 function AT_export(){
   var trail = AT_getAll();
   if(!trail.length){ alert('No audit trail entries to export.'); return; }
-  var rows = [['Date/Time','Event Type','Observation ID','Observation Title','System Recommendation','Auditor Selection','Previous Value','Note']];
+  var _EXP_LABELS = {sensitivity:'Sensitivity Override', coso:'COSO Change', srr:'Risk Mapping Change', wording:'Wording Edit', review_loaded:'Review Response Loaded'};
+  var rows = [['Date/Time','Event Type','Observation ID','Observation Title','Previous Value','New Value','Detail','Note']];
   trail.forEach(function(e){
+    var prevVal='', newVal='', detail='', note=e.note||'';
+    if(e.type==='sensitivity'){
+      prevVal = e.prev||'';
+      newVal  = e.auditorSel||'';
+      detail  = e.sysRec ? 'System rec: '+e.sysRec : '';
+    } else if(e.type==='coso'){
+      prevVal = e.prev||'';
+      newVal  = e.auditorSel||'';
+    } else if(e.type==='srr'){
+      prevVal = e.origSrr||'';
+      newVal  = e.newSrr||'';
+      detail  = e.custom ? 'Custom SRR' : '';
+    } else if(e.type==='wording'){
+      var wp=[];
+      if(e.obsChanged) wp.push('Finding');
+      if(e.recChanged) wp.push('Recommendation');
+      detail = wp.length ? wp.join(', ')+' edited' : 'Text edited';
+    } else if(e.type==='review_loaded'){
+      detail = (e.role||'')+' review | Reviewer: '+(e.reviewer||'—')+' | Decision: '+(e.action||'—')+' | Date: '+(e.date||'—');
+    }
     rows.push([
       e.ts ? new Date(e.ts).toLocaleString() : '',
-      e.type||'',
+      _EXP_LABELS[e.type]||e.type,
       e.obsId||'',
       e.obsTitle||'',
-      e.sysRec||e.origSrr||'',
-      e.auditorSel||e.newSrr||'',
-      e.prev||'',
-      e.note||''
+      prevVal,
+      newVal,
+      detail,
+      note
     ]);
   });
   var csv = rows.map(function(r){ return r.map(function(c){ return '"'+String(c).replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
