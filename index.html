@@ -29516,6 +29516,14 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
       h+='<button type="button" id="_sobDec_s_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'suggest\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_sActive?'#7a5500':'#f8f9fa')+';color:'+(_sActive?'#fff':'#555')+';border-color:'+(_sActive?'#7a5500':'#dee2e6')+'">~ Suggest Change</button>';
       h+='<button type="button" id="_sobDec_r_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'reject\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_rActive?'#c0392b':'#f8f9fa')+';color:'+(_rActive?'#fff':'#555')+';border-color:'+(_rActive?'#c0392b':'#dee2e6')+'">&#10007; Reject</button>';
       h+='</div>';
+      // Decision comment box — shown when Suggest or Reject is selected
+      var _decCurCmt=((_exObsDec[o.id]==='suggest'||_exObsDec[o.id]==='reject')&&(rvData.obsDecisionComments||{})[o.id])?((rvData.obsDecisionComments||{})[o.id]):'';
+      var _decBoxShow=(_sActive||_rActive)?'block':'none';
+      var _decBoxBorder=_rActive?'#c0392b':(_sActive?'#c9962a':'#dee2e6');
+      h+='<div id="_sobDecCmtBox_'+safeId+'" style="display:'+_decBoxShow+';margin-top:7px;padding:8px 10px;background:#fffdf5;border:1px solid '+_decBoxBorder+';border-radius:5px">';
+      h+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">&#8203;Reason / Comment (required for Suggest or Reject)</div>';
+      h+='<textarea id="_sobDecCmt_'+safeId+'" data-obsid="'+esc(o.id)+'" rows="2" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:5px 7px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change or why this is rejected...">'+esc(_decCurCmt)+'</textarea>';
+      h+='</div>';
       h+='</div>';
       // Collapsible FULL detail body
       if(hasDetail){
@@ -29617,6 +29625,16 @@ function _supSetObsDec(safeId, dec, obsId){
   // Update card border to reflect decision
   var card=document.getElementById('_rmcard_'+safeId);
   if(card){ card.style.borderColor=dec==='approved'?'#1a6030':(dec==='suggest'?'#c9962a':(dec==='reject'?'#c0392b':'#e0e8f0')); }
+  // Show/hide decision comment box
+  var cmtBox=document.getElementById('_sobDecCmtBox_'+safeId);
+  if(cmtBox){
+    if(dec==='suggest'||dec==='reject'){
+      cmtBox.style.display='block';
+      cmtBox.style.borderColor=dec==='reject'?'#c0392b':'#c9962a';
+    } else {
+      cmtBox.style.display='none';
+    }
+  }
 }
 
 function _supSelectDecision(val){
@@ -29896,6 +29914,7 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
         supervisorComment: prevData.supervisorComment||'',
         obsComments: prevData.obsComments||{},
         obsDecisions: prevData.obsDecisions||{},
+        obsDecisionComments: prevData.obsDecisionComments||{},
         supervisorName: prevData.supervisorName||'',
         reviewedAt: prevData.reviewedAt||'',
         archivedAt: new Date().toISOString()
@@ -29906,6 +29925,15 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
     // auditor can write the reply notification to the correct path without guessing.
     var supNotifSlug=_csAuditorSlug(cfg)||_csAuditorSlug({auditor:userObj.name||userObj.username||'supervisor'});
     var obsDecisions=window._supObsDecisions||{};
+    // Collect per-obs decision comments from textareas
+    var obsDecisionComments={};
+    var _decCmtEls=document.querySelectorAll('[id^="_sobDecCmt_"]');
+    for(var _dci=0;_dci<_decCmtEls.length;_dci++){
+      var _dce=_decCmtEls[_dci];
+      var _dcOid=_dce.getAttribute('data-obsid');
+      var _dcVal=(_dce.value||'').trim();
+      if(_dcOid&&_dcVal) obsDecisionComments[_dcOid]=_dcVal;
+    }
     var reviewData={
       reviewKey: reviewKey,
       branchDisplay: (prevData.branchDisplay||reviewKey).replace(/_/g,' '),
@@ -29913,6 +29941,7 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       supervisorComment: comment,
       obsComments: obsComments,
       obsDecisions: obsDecisions,
+      obsDecisionComments: obsDecisionComments,
       supervisorName: userObj.name||userObj.username||'Supervisor',
       supervisorNotifSlug: supNotifSlug,
       supervisorRole: userObj.role||'roc_supervisor',
