@@ -6102,6 +6102,7 @@ function renderRpt(){
       +'</select>';
       h+='<button class="odl" title="Remove this observation" onclick="remObs(\''+o.id+'\')">&#10005;</button>';
       if(!o.custom){h+='<button id="oc-prop-btn-'+o.id+'" onclick="_ocShowProposeModal(\''+o.id+'\')" title="Propose an amendment to the standard text of this observation in the data bank" style="padding:2px 8px;font-size:10px;font-weight:700;border-radius:8px;border:1px solid #c8a040;background:#fffbe6;color:#8a6000;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0">&#9873; Propose Std. Change</button>';}
+      if(o.custom){h+='<button id="oc-add-btn-'+o.id+'" onclick="_ocShowAddToBankModal(\''+o.id+'\')" title="Propose adding this custom observation permanently to the standard data bank" style="padding:2px 8px;font-size:10px;font-weight:700;border-radius:8px;border:1px solid #40a870;background:#edfaf2;color:#1a7040;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0">&#10010; Propose to Add to Bank</button>';}
       h+='</div>'; // end .och-ctrl
       h+='</div>'; // end .och
       h+='<div class="ocb">';
@@ -32204,6 +32205,139 @@ function _ocFlushProposals(cb){
     else { if(cb) cb(false); }
   })
   .catch(function(){ if(cb) cb(false); });
+}
+
+function _ocShowAddToBankModal(obsId){
+  // Find in customs array
+  var obs=null;
+  for(var i=0;i<customs.length;i++){ if(customs[i].id===obsId){ obs=customs[i]; break; } }
+  if(!obs) return;
+
+  // Live title may have been edited in the input box
+  var liveTitleEl=document.getElementById('ctitle-'+obsId);
+  var liveTitle=liveTitleEl?liveTitleEl.value:obs.title||'';
+  // Live obs/rec text from textareas if open
+  var liveObsEl=document.getElementById('oe-'+obsId);
+  var liveRecEl=document.getElementById('re-'+obsId);
+  var liveObs=liveObsEl?liveObsEl.value:(obs.observation||'');
+  var liveRec=liveRecEl?liveRecEl.value:(obs.recommendation||'');
+
+  var old=document.getElementById('oc-propose-modal');
+  if(old) old.parentNode.removeChild(old);
+
+  // Category options from canonical list
+  var cats=['Branch Imprest, Payments & Accounts','Cash and Bank','Recruitment, Payroll & Employee Record','Student Record','Fixed Assets','Library','Science Laboratory','Safety & Security','Wellbeing Programme','Others'];
+  var catOpts='';
+  for(var ci=0;ci<cats.length;ci++){
+    catOpts+='<option value="'+esc(cats[ci])+'"'+(obs.category===cats[ci]?' selected':'')+'>'+esc(cats[ci])+'</option>';
+  }
+
+  var m=document.createElement('div');
+  m.id='oc-propose-modal';
+  m.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
+  m.innerHTML=''
+    +'<div style="background:#fff;border-radius:8px;width:min(760px,96vw);max-height:90vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.3)">'
+    +'<div style="background:#1a6040;color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;border-radius:8px 8px 0 0">'
+    +'<div><div style="font-size:14px;font-weight:700">&#10010; Propose Custom Observation for Data Bank</div>'
+    +'<div style="font-size:11px;opacity:.8;margin-top:2px">This will go through RO and HO Supervisor approval before being added</div></div>'
+    +'<button onclick="_ocCloseModal()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:0 4px">&#10005;</button>'
+    +'</div>'
+    +'<div style="padding:16px 18px">'
+    +'<div style="font-size:11px;color:#1a5030;margin-bottom:14px;padding:8px 12px;background:#edfaf2;border:1px solid #80d0a0;border-radius:4px">&#9432; You are proposing this custom observation be permanently added to the standard Observation Data Bank. An Observation ID will be auto-assigned by the system when the HO Supervisor approves.</div>'
+    +'<div style="margin-bottom:12px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Observation Title <span style="color:#c0392b">*</span></div>'
+    +'<input id="oc-add-title" type="text" value="'+esc(liveTitle)+'" style="width:100%;box-sizing:border-box;padding:8px 12px;font-size:13px;font-weight:600;border:1px solid #aec8e8;border-radius:4px;font-family:inherit" placeholder="Enter a clear, concise observation title...">'
+    +'</div>'
+    +'<div style="margin-bottom:12px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Category <span style="color:#c0392b">*</span></div>'
+    +'<select id="oc-add-cat" style="width:100%;padding:8px 12px;font-size:12.5px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit">'+catOpts+'</select>'
+    +'</div>'
+    +'<div style="margin-bottom:12px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Observation Text <span style="color:#c0392b">*</span></div>'
+    +'<textarea id="oc-add-obs" style="width:100%;box-sizing:border-box;min-height:88px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical">'+esc(liveObs)+'</textarea>'
+    +'</div>'
+    +'<div style="margin-bottom:12px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Recommendation Text <span style="color:#c0392b">*</span></div>'
+    +'<textarea id="oc-add-rec" style="width:100%;box-sizing:border-box;min-height:88px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical">'+esc(liveRec)+'</textarea>'
+    +'</div>'
+    +'<div style="margin-bottom:12px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Suggested Keywords <span style="font-size:9px;font-weight:400;color:#888;text-transform:none">(comma-separated — help auditors find this obs in future)</span></div>'
+    +'<input id="oc-add-kw" type="text" style="width:100%;box-sizing:border-box;padding:8px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit" placeholder="e.g. budget, overspending, imprest, variance">'
+    +'</div>'
+    +'<div style="margin-bottom:6px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Reason / Justification <span style="color:#c0392b">*</span></div>'
+    +'<textarea id="oc-add-reason" style="width:100%;box-sizing:border-box;min-height:60px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical" placeholder="Why should this observation be added to the standard bank? What recurring issue does it address?"></textarea>'
+    +'</div>'
+    +'</div>'
+    +'<div style="padding:12px 18px;border-top:1px solid #dde2ea;display:flex;justify-content:flex-end;gap:10px">'
+    +'<button onclick="_ocCloseModal()" style="padding:7px 18px;border:1px solid #bbb;background:#f5f5f5;border-radius:5px;font-size:12.5px;cursor:pointer;font-family:inherit">Cancel</button>'
+    +'<button onclick="_ocSubmitAddToBank(\''+obsId+'\')" style="padding:7px 18px;background:#1a6040;color:#fff;border:none;border-radius:5px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">&#10010; Submit for Approval</button>'
+    +'</div>'
+    +'</div>';
+
+  document.body.appendChild(m);
+  _ocModalOpen=true;
+  m.addEventListener('click',function(e){ if(e.target===m) _ocCloseModal(); });
+}
+
+function _ocSubmitAddToBank(obsId){
+  var title=((document.getElementById('oc-add-title'))||{}).value||'';
+  var cat=((document.getElementById('oc-add-cat'))||{}).value||'';
+  var obsText=((document.getElementById('oc-add-obs'))||{}).value||'';
+  var recText=((document.getElementById('oc-add-rec'))||{}).value||'';
+  var keywords=((document.getElementById('oc-add-kw'))||{}).value||'';
+  var reason=((document.getElementById('oc-add-reason'))||{}).value||'';
+
+  if(!title.trim()){ alert('Please enter an observation title.'); return; }
+  if(!obsText.trim()){ alert('Please enter the observation text.'); return; }
+  if(!recText.trim()){ alert('Please enter the recommendation text.'); return; }
+  if(!reason.trim()){ alert('Please enter a reason/justification for adding this observation.'); return; }
+
+  var userObj=_ocCurrentUser();
+  var cfg=_csGetCfg();
+  var slug=_csAuditorSlug(cfg);
+  var brcode=((document.getElementById('brcode'))||{}).value||'';
+  var brname=((document.getElementById('brname'))||{}).value||'';
+  var now=new Date().toISOString();
+
+  var kwArr=[];
+  var kwRaw=keywords.split(',');
+  for(var i=0;i<kwRaw.length;i++){ var kw=kwRaw[i].trim(); if(kw) kwArr.push(kw.toLowerCase()); }
+
+  var proposal={
+    id:'chg_'+Date.now(),
+    action:'add',
+    custom_obs_id:obsId,
+    obs_title:title.trim(),
+    obs_category:cat,
+    proposed_obs:obsText.trim(),
+    proposed_rec:recText.trim(),
+    suggested_keywords:kwArr,
+    reason:reason,
+    proposed_by:slug,
+    proposed_by_name:userObj.name||slug,
+    proposed_by_role:userObj.role||'auditor',
+    proposed_at:now,
+    branch_code:brcode,
+    branch_name:brname,
+    status:'pending',
+    audit_trail:[{action:'submitted',by:slug,at:now,note:reason}]
+  };
+
+  var local=_ocGetLocalQueue();
+  local.push(proposal);
+  _ocSaveLocalQueue(local);
+
+  _ocFlushProposals(function(ok){
+    _ocCloseModal();
+    var btn=document.getElementById('oc-add-btn-'+obsId);
+    if(btn){ btn.innerHTML='&#10003; Submitted'; btn.style.background='#2a7a40'; btn.style.borderColor='#1a6030'; btn.style.color='#fff'; btn.disabled=true; }
+    if(ok){
+      flash('brains-flash','Proposal to add observation to data bank submitted and saved to cloud.','success');
+    } else {
+      flash('brains-flash','Proposal saved locally. Will sync to cloud when cloud is available.','info');
+    }
+  });
 }
 
 // ── End OBS Change Management ─────────────────────────────────────────────────
