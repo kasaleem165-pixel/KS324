@@ -28918,7 +28918,7 @@ function _supOpenReviewFromViewer(reviewKey){
   });
   var rvData=sv.rvData||{};
   var vSess=sv.sess||{};
-  var viewerSessData={sensitivityMap:vSess.sensitivityMap||{},cosoMap:vSess.cosoMap||{},respBHMap:vSess.respBHMap||{},respSectROMap:vSess.respSectROMap||{},respSectHOMap:vSess.respSectHOMap||{},annexMap:vSess.annexMap||{},annexures:vSess.annexures||[],obsEdits:vSess.obsEdits||{},obsNotesMap:vSess.obsNotesMap||{}};
+  var viewerSessData={sensitivityMap:vSess.sensitivityMap||{},cosoMap:vSess.cosoMap||{},respBHMap:vSess.respBHMap||{},respSectROMap:vSess.respSectROMap||{},respSectHOMap:vSess.respSectHOMap||{},annexMap:vSess.annexMap||{},annexures:vSess.annexures||[],obsEdits:vSess.obsEdits||{},obsNotesMap:vSess.obsNotesMap||{},obsOrder:vSess.obsOrder||{repeated:[],new:[]}};
   // Fetch reply data then build modal
   var cfg2=_csGetCfg();
   fetch(_csRepoBase(cfg2)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_reply.json',{headers:_csHdrs(cfg2)})
@@ -29354,7 +29354,7 @@ function _supOpenReview(reviewKey){
           if(sess.obsOrder){ ordered=ordered.concat(sess.obsOrder.repeated||[]).concat(sess.obsOrder.new||[]); }
           for(var _si=0;_si<Object.keys(selIdsObj).length;_si++){ var _id=Object.keys(selIdsObj)[_si]; if(ordered.indexOf(_id)<0) ordered.push(_id); }
           obsIds=ordered.filter(function(id){ return selIdsObj[id]; });
-          sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{}};
+          sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{},obsOrder:sess.obsOrder||{repeated:[],new:[]}};
         }catch(e){}
       }
       var obsList=obsIds.map(function(id){ return obsLookup[id]||{id:id,title:id}; });
@@ -29461,120 +29461,99 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
   }
   var hasAnyReply=Object.keys(auditorReplies).length>0;
   if(obsList.length){
-    h+='<div id="_supObsCommentSection" style="display:'+(showFull?'block':'none')+'">';
-    h+='<div style="font-size:11.5px;font-weight:700;color:#2a4060;margin-bottom:10px">Review Per Observation ('+obsList.length+')'+(hasAnyReply?' &nbsp;<span style="font-size:10.5px;font-weight:600;color:#1a6030;background:#e8f8ee;padding:2px 9px;border-radius:10px">&#128172; Auditor replies loaded</span>':'')+'</div>';
+    // Build per-obs data store for summary table + detail overlay
+    window._supReviewObs=[];
+    window._supObsTypeMap={};
+    var _sdObsOrder=sessData.obsOrder||{repeated:[],new:[]};
+    var _repIdsSet={};
+    for(var _rpx=0;_rpx<(_sdObsOrder.repeated||[]).length;_rpx++){ _repIdsSet[_sdObsOrder.repeated[_rpx]]=true; }
+    var _sensColors={'High':'#c0392b','M to H':'#e67e22','Medium-High':'#e67e22','L to M':'#2980b9','Low-Medium':'#2980b9','Low':'#27ae60'};
+    var _sensBg={'High':'#fdecea','M to H':'#fef3e2','Medium-High':'#fef3e2','L to M':'#eaf4fb','Low-Medium':'#eaf4fb','Low':'#e9f7ef'};
+    var _repObsList=[]; var _newObsList=[];
     obsList.forEach(function(o,i){
-      var prevObs=existingObsComments[o.id]||'';
-      var audReply=auditorReplies[o.id]||'';
-      var hasPrev=!!(prevObs);
-      var hasReply=!!(audReply);
-      // Per-obs decision from saved data
-      var curObsDec=window._supObsDecisions[o.id]||'';
-      var borderColor=hasReply?'#1a6030':(hasPrev?'#c9962a':(curObsDec?'#1a3a5c':'#e0e8f0'));
-      // Build observation text from obsEdits if available, else from base object
       var obsEd=_sdEdits[o.id]||{};
       var obsText=((obsEd.observation!==undefined?obsEd.observation:o.observation)||'').trim();
       var recText=((obsEd.recommendation!==undefined?obsEd.recommendation:o.recommendation)||'').trim();
-      var safeOid='_rmobs_'+i;
       var safeId=o.id.replace(/[^a-zA-Z0-9]/g,'_');
-      // Sensitivity data
       var sensVal=_sdSens[o.id]||'';
-      var sensColors={'High':'#c0392b','M to H':'#e67e22','Medium-High':'#e67e22','L to M':'#2980b9','Low-Medium':'#2980b9','Low':'#27ae60'};
-      var sensBg={'High':'#fdecea','M to H':'#fef3e2','Medium-High':'#fef3e2','L to M':'#eaf4fb','Low-Medium':'#eaf4fb','Low':'#e9f7ef'};
-      // COSO data
       var cosoVal=_sdCoso[o.id]||'';
       var cosoComp='';
       if(cosoVal&&typeof cosoVal==='object') cosoComp=cosoVal.component||cosoVal.comp||'';
       else if(typeof cosoVal==='string') cosoComp=cosoVal;
-      // Auditee responses
-      var bhResp=_sdBH[o.id]||'';
-      var roResp=_sdRO[o.id]||'';
-      var hoResp=_sdHO[o.id]||'';
-      // Branch notes
+      var bhResp=_sdBH[o.id]||''; var roResp=_sdRO[o.id]||''; var hoResp=_sdHO[o.id]||'';
       var brNotes=_sdNotes[o.id]||'';
-      // Annexures linked to this obs
       var annexLabel=_sdAnnexMap[o.id]||'';
       var linkedAnnex=null;
       if(annexLabel){for(var _ax=0;_ax<_sdAnnexures.length;_ax++){if(_sdAnnexures[_ax].label===annexLabel){linkedAnnex=_sdAnnexures[_ax];break;}}}
-      var hasDetail=!!(obsText||recText||sensVal||cosoComp||bhResp||roResp||hoResp||brNotes||linkedAnnex);
-      h+='<div id="_rmcard_'+safeId+'" style="background:#f8fafc;border:1px solid '+borderColor+';border-radius:6px;margin-bottom:12px;overflow:hidden">';
-      // Header: obs number + title + per-obs decision buttons + detail toggle
-      h+='<div style="background:#f0f4f8;padding:8px 14px;border-bottom:1px solid #e0e8f0">';
-      h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">';
-      h+='<span style="background:#e8f0fb;color:#1a3a5c;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:10px;flex-shrink:0">'+(i+1)+'</span>';
-      h+='<span style="font-size:12px;font-weight:700;color:#1a3a5c;flex:1">'+esc(o.title||o.id)+'</span>';
-      if(sensVal){ h+='<span style="font-size:9.5px;font-weight:800;padding:2px 8px;border-radius:8px;background:'+(sensBg[sensVal]||'#eee')+';color:'+(sensColors[sensVal]||'#555')+';flex-shrink:0">'+esc(sensVal)+'</span>'; }
-      if(hasDetail){
-        h+='<button type="button" onclick="(function(el,btn){el.style.display=el.style.display===\'none\'?\'block\':\'none\';btn.textContent=el.style.display===\'none\'?\'View Detail &#9662;\':\'Hide ▴\';})(document.getElementById(\''+safeOid+'\'),this)" style="background:#e8f0fb;border:1px solid #c8d8ec;color:#1a3a5c;border-radius:4px;padding:2px 9px;font-size:10px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;white-space:nowrap;flex-shrink:0">View Detail &#9662;</button>';
-      }
-      h+='</div>';
-      // Per-obs decision buttons row
-      h+='<div style="display:flex;gap:5px">';
-      var _decBtnStyle='border-radius:4px;padding:3px 10px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;border:1px solid;transition:all .15s';
-      var _aActive=(curObsDec==='approved'); var _sActive=(curObsDec==='suggest'); var _rActive=(curObsDec==='reject');
-      h+='<button type="button" id="_sobDec_a_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'approved\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_aActive?'#1a6030':'#f8f9fa')+';color:'+(_aActive?'#fff':'#555')+';border-color:'+(_aActive?'#1a6030':'#dee2e6')+'">&#10003; Approve</button>';
-      h+='<button type="button" id="_sobDec_s_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'suggest\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_sActive?'#7a5500':'#f8f9fa')+';color:'+(_sActive?'#fff':'#555')+';border-color:'+(_sActive?'#7a5500':'#dee2e6')+'">~ Suggest Change</button>';
-      h+='<button type="button" id="_sobDec_r_'+safeId+'" onclick="_supSetObsDec(\''+safeId+'\',\'reject\',\''+esc(o.id)+'\')" style="'+_decBtnStyle+';background:'+(_rActive?'#c0392b':'#f8f9fa')+';color:'+(_rActive?'#fff':'#555')+';border-color:'+(_rActive?'#c0392b':'#dee2e6')+'">&#10007; Reject</button>';
-      var _clearStyle=(_aActive||_sActive||_rActive)?'inline-block':'none';
-      h+='<button type="button" id="_sobDec_clr_'+safeId+'" onclick="_supClearObsDec(\''+safeId+'\',\''+esc(o.id)+'\')" style="display:'+_clearStyle+';'+_decBtnStyle+';background:#f8f9fa;color:#999;border-color:#dee2e6;font-weight:400">&#215; Clear</button>';
-      h+='</div>';
-      // Decision comment box — shown when Suggest or Reject is selected
-      var _decCurCmt=((_exObsDec[o.id]==='suggest'||_exObsDec[o.id]==='reject')&&(rvData.obsDecisionComments||{})[o.id])?((rvData.obsDecisionComments||{})[o.id]):'';
-      var _decBoxShow=(_sActive||_rActive)?'block':'none';
-      var _decBoxBorder=_rActive?'#c0392b':(_sActive?'#c9962a':'#dee2e6');
-      h+='<div id="_sobDecCmtBox_'+safeId+'" style="display:'+_decBoxShow+';margin-top:7px;padding:8px 10px;background:#fffdf5;border:1px solid '+_decBoxBorder+';border-radius:5px">';
-      h+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">&#8203;Reason / Comment (required for Suggest or Reject)</div>';
-      h+='<textarea id="_sobDecCmt_'+safeId+'" data-obsid="'+esc(o.id)+'" rows="2" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:5px 7px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change or why this is rejected...">'+esc(_decCurCmt)+'</textarea>';
-      h+='</div>';
-      h+='</div>';
-      // Collapsible FULL detail body
-      if(hasDetail){
-        h+='<div id="'+safeOid+'" style="display:none;padding:10px 14px;background:#f5f8ff;border-bottom:1px solid #d8e4f4">';
-        // Sensitivity + COSO tags row
-        if(sensVal||cosoComp){
-          h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">';
-          if(sensVal){ h+='<span style="font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:10px;background:'+(sensBg[sensVal]||'#eee')+';color:'+(sensColors[sensVal]||'#555')+'">Sensitivity: '+esc(sensVal)+'</span>'; }
-          if(cosoComp){ h+='<span style="font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:10px;background:#f0eeff;color:#5b3fa0">COSO: '+esc(cosoComp)+'</span>'; }
-          h+='</div>';
-        }
-        // Observation text
-        if(obsText){ h+='<div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Finding</div><div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#fffbe6;border-left:3px solid #c9962a;border-radius:3px">'+esc(obsText)+'</div>'; }
-        // Recommendation text
-        if(recText){ h+='<div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Recommendation</div><div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#f0f8ff;border-left:3px solid #2980b9;border-radius:3px">'+esc(recText)+'</div>'; }
-        // Branch notes
-        if(brNotes){ h+='<div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Branch Notes / Tables</div><div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:3px">'+esc(brNotes)+'</div>'; }
-        // Auditee response (BH)
-        if(bhResp){ h+='<div style="font-size:10px;font-weight:700;color:#1a6030;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128172; Branch Head / Auditee Response</div><div style="font-size:11.5px;color:#1a3a5c;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#e8f8ee;border-left:3px solid #1a6030;border-radius:3px">'+esc(bhResp)+'</div>'; }
-        // RO response
-        if(roResp){ h+='<div style="font-size:10px;font-weight:700;color:#1a3a5c;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128221; RO Auditee Response</div><div style="font-size:11.5px;color:#1a3a5c;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#e8f0fb;border-left:3px solid #1a3a5c;border-radius:3px">'+esc(roResp)+'</div>'; }
-        // HO response
-        if(hoResp){ h+='<div style="font-size:10px;font-weight:700;color:#7a2800;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128221; HO Auditee Response</div><div style="font-size:11.5px;color:#5a2000;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#fef3e2;border-left:3px solid #e67e22;border-radius:3px">'+esc(hoResp)+'</div>'; }
-        // Annexure
-        if(linkedAnnex){ h+='<div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128206; Annexure '+esc(linkedAnnex.label||annexLabel)+'</div><div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:8px;padding:8px;background:#f8f9fa;border-radius:3px"><strong>'+esc(linkedAnnex.title||linkedAnnex.label||annexLabel)+'</strong>'+(linkedAnnex.text?'<br>'+esc(linkedAnnex.text):'')+'</div>'; }
-        else if(annexLabel){ h+='<div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128206; Annexure</div><div style="font-size:11px;color:#555;margin-bottom:8px">'+esc(annexLabel)+'</div>'; }
-        h+='</div>';
-      }
-      // Previous supervisor comment (read-only reference)
-      if(hasPrev){
-        h+='<div style="padding:8px 14px;background:#fffbe6;border-bottom:1px solid #f5e090">';
-        h+='<div style="font-size:10px;font-weight:700;color:#7a5500;margin-bottom:3px">&#128204; Your previous comment:</div>';
-        h+='<div style="font-size:11.5px;color:#5a3a00;white-space:pre-wrap">'+esc(prevObs)+'</div>';
-        h+='</div>';
-      }
-      // Auditor reply (read-only)
-      if(hasReply){
-        h+='<div style="padding:8px 14px;background:#e8f8ee;border-bottom:1px solid #90c0a0">';
-        h+='<div style="font-size:10px;font-weight:700;color:#1a6030;margin-bottom:3px">&#128172; '+esc(auditorRepliedBy)+'\'s reply:</div>';
-        h+='<div style="font-size:11.5px;color:#1a3a5c;white-space:pre-wrap">'+esc(audReply)+'</div>';
-        h+='</div>';
-      }
-      // New supervisor comment textarea
-      h+='<div style="padding:10px 14px">';
-      h+='<div style="font-size:10px;font-weight:700;color:#2a4060;margin-bottom:4px">'+( hasPrev||hasReply ? '&#9998; Updated comment (replaces previous):' : '&#9998; Comment on this observation:')+'</div>';
-      h+='<textarea id="_supObsComment_modal_'+esc(o.id)+'" rows="2" placeholder="'+(hasPrev?'Update your comment or leave blank to remove...':'Leave blank if no specific remark...')+'" oninput="_supSyncOverallComment()" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #c8d8ec;border-radius:4px;font-size:12px;font-family:Inter,sans-serif;resize:vertical;color:#333">'+esc(prevObs)+'</textarea>';
-      h+='</div>';
-      h+='</div>';
+      var prevObs=existingObsComments[o.id]||'';
+      var audReply=auditorReplies[o.id]||'';
+      var curObsDec=window._supObsDecisions[o.id]||'';
+      var obsType=_repIdsSet[o.id]?'repeated':'new';
+      window._supObsTypeMap[o.id]=obsType;
+      var od={id:o.id,safeId:safeId,idx:i,title:o.title||o.id,type:obsType,sensVal:sensVal,cosoComp:cosoComp,obsText:obsText,recText:recText,brNotes:brNotes,bhResp:bhResp,roResp:roResp,hoResp:hoResp,annexLabel:annexLabel,linkedAnnex:linkedAnnex,prevObs:prevObs,audReply:audReply,auditorRepliedBy:auditorRepliedBy,curObsDec:curObsDec};
+      window._supReviewObs.push(od);
+      if(obsType==='repeated') _repObsList.push(od); else _newObsList.push(od);
     });
+    var _totalObs=obsList.length;
+    var _decidedCount=Object.keys(window._supObsDecisions).length;
+    h+='<div id="_supObsCommentSection" style="display:'+(showFull?'block':'none')+'">';
+    // Header row: title + progress counter + auditor reply badge
+    h+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">';
+    h+='<div style="font-size:11.5px;font-weight:700;color:#2a4060">Review Per Observation ('+_totalObs+')'+(hasAnyReply?' &nbsp;<span style="font-size:10.5px;font-weight:600;color:#1a6030;background:#e8f8ee;padding:2px 9px;border-radius:10px">&#128172; Auditor replies loaded</span>':'')+'</div>';
+    h+='<span id="_supProgressCounter" style="font-size:10.5px;font-weight:700;padding:2px 10px;border-radius:10px;background:'+(_decidedCount===_totalObs?'#e8f8ee':'#f0f4f8')+';color:'+(_decidedCount===_totalObs?'#1a6030':'#2a4060')+'">'+_decidedCount+' of '+_totalObs+' decided'+(_decidedCount===_totalObs?' &#10003;':'')+'</span>';
+    h+='</div>';
+    // Summary table renderer (ES5 var-function to avoid block-scoped declaration issues)
+    var _renderObsSection=function(sObs, sLabel, sKey){
+      if(!sObs.length) return '';
+      var sh='';
+      var dbs='border-radius:3px;padding:2px 8px;font-size:10px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;border:1px solid;transition:all .15s;white-space:nowrap';
+      sh+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">';
+      sh+='<div style="font-size:10.5px;font-weight:800;color:#2a4060;text-transform:uppercase;letter-spacing:.5px">'+sLabel+' ('+sObs.length+')</div>';
+      sh+='<button type="button" onclick="_supBulkApprove(\''+sKey+'\')" style="font-size:9.5px;font-weight:700;padding:2px 10px;border-radius:4px;background:#e8f8ee;color:#1a6030;border:1px solid #b2dfcd;cursor:pointer;font-family:Inter,sans-serif">&#10003; Approve All '+sLabel+'</button>';
+      sh+='</div>';
+      sObs.forEach(function(od){
+        var _aA=(od.curObsDec==='approved'); var _sA=(od.curObsDec==='suggest'); var _rA=(od.curObsDec==='reject');
+        var rowBg=_aA?'#f0fff4':(_sA?'#fffdf0':(_rA?'#fff8f8':'#fff'));
+        var rowBorder=_aA?'#1a6030':(_sA?'#c9962a':(_rA?'#c0392b':'#e0e8f0'));
+        var decLabel=_aA?'<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>':(_sA?'<span style="color:#7a5500;font-weight:700;font-size:9.5px">Suggest</span>':(_rA?'<span style="color:#c0392b;font-weight:700;font-size:9.5px">Reject</span>':''));
+        sh+='<div id="_rmcard_'+od.safeId+'" style="background:'+rowBg+';border:1px solid '+rowBorder+';border-left:3px solid '+rowBorder+';border-radius:5px;margin-bottom:5px;padding:7px 10px;display:flex;align-items:center;gap:8px;transition:background .2s">';
+        sh+='<span style="font-size:10px;font-weight:800;color:#1a3a5c;width:20px;text-align:center;flex-shrink:0">'+(od.idx+1)+'</span>';
+        sh+='<div style="flex:1;min-width:0">';
+        sh+='<div style="font-size:11.5px;font-weight:600;color:#1a3a5c;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(od.title)+'</div>';
+        if(od.audReply) sh+='<div style="font-size:9px;color:#1a6030;margin-top:1px">&#128172; Auditor replied</div>';
+        else if(od.prevObs) sh+='<div style="font-size:9px;color:#7a5500;margin-top:1px">&#128204; Prev comment</div>';
+        sh+='</div>';
+        if(od.sensVal) sh+='<span style="font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:'+(_sensBg[od.sensVal]||'#eee')+';color:'+(_sensColors[od.sensVal]||'#555')+'">'+esc(od.sensVal)+'</span>';
+        sh+='<div style="display:flex;gap:3px;align-items:center;flex-shrink:0">';
+        sh+='<button type="button" id="_sobDec_a_'+od.safeId+'" title="Approve" onclick="_supSetObsDec(\''+od.safeId+'\',\'approved\',\''+esc(od.id)+'\')" style="'+dbs+';background:'+(_aA?'#1a6030':'#f8f9fa')+';color:'+(_aA?'#fff':'#555')+';border-color:'+(_aA?'#1a6030':'#dee2e6')+'">&#10003;</button>';
+        sh+='<button type="button" id="_sobDec_s_'+od.safeId+'" title="Suggest Change" onclick="_supSetObsDec(\''+od.safeId+'\',\'suggest\',\''+esc(od.id)+'\')" style="'+dbs+';background:'+(_sA?'#7a5500':'#f8f9fa')+';color:'+(_sA?'#fff':'#555')+';border-color:'+(_sA?'#7a5500':'#dee2e6')+'">~</button>';
+        sh+='<button type="button" id="_sobDec_r_'+od.safeId+'" title="Reject" onclick="_supSetObsDec(\''+od.safeId+'\',\'reject\',\''+esc(od.id)+'\')" style="'+dbs+';background:'+(_rA?'#c0392b':'#f8f9fa')+';color:'+(_rA?'#fff':'#555')+';border-color:'+(_rA?'#c0392b':'#dee2e6')+'">&#10007;</button>';
+        var _cls=(_aA||_sA||_rA)?'inline-block':'none';
+        sh+='<button type="button" id="_sobDec_clr_'+od.safeId+'" title="Clear" onclick="_supClearObsDec(\''+od.safeId+'\',\''+esc(od.id)+'\')" style="display:'+_cls+';'+dbs+';background:#f8f9fa;color:#999;border-color:#dee2e6;font-weight:400">&#215;</button>';
+        sh+='<span id="_sobDecLabel_'+od.safeId+'">'+decLabel+'</span>';
+        sh+='</div>';
+        sh+='<button type="button" onclick="_supShowObsDetail('+od.idx+')" style="font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;background:#e8f0fb;border:1px solid #c8d8ec;color:#1a3a5c;cursor:pointer;font-family:Inter,sans-serif;white-space:nowrap;flex-shrink:0">&#128269; Detail</button>';
+        sh+='</div>';
+        // Hidden decision comment box (preserved for submit collect)
+        var _decCurCmt=((_exObsDec[od.id]==='suggest'||_exObsDec[od.id]==='reject')&&(rvData.obsDecisionComments||{})[od.id])?((rvData.obsDecisionComments||{})[od.id]):'';
+        var _decBoxBorder=_rA?'#c0392b':(_sA?'#c9962a':'#dee2e6');
+        sh+='<div id="_sobDecCmtRow_'+od.safeId+'" style="display:'+((_sA||_rA)?'block':'none')+';margin:0 0 6px 0">';
+        sh+='<div id="_sobDecCmtBox_'+od.safeId+'" style="padding:6px 10px;background:#fffdf5;border:1px solid '+_decBoxBorder+';border-radius:4px">';
+        sh+='<div style="font-size:9px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:3px">Reason / Comment (required for Suggest or Reject)</div>';
+        sh+='<textarea id="_sobDecCmt_'+od.safeId+'" data-obsid="'+esc(od.id)+'" rows="2" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:3px;padding:4px 6px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change...">'+esc(_decCurCmt)+'</textarea>';
+        sh+='</div></div>';
+      });
+      return sh;
+    };
+    h+=_renderObsSection(_repObsList,'Repeated Observations','repeated');
+    h+=_renderObsSection(_newObsList,'New Observations','new');
+    // Hidden per-obs comment textareas — IDs used by submit code and viewer sync
+    h+='<div style="display:none" aria-hidden="true">';
+    obsList.forEach(function(o){
+      var prevObs=existingObsComments[o.id]||'';
+      h+='<textarea id="_supObsComment_modal_'+esc(o.id)+'" oninput="_supSyncOverallComment()">'+esc(prevObs)+'</textarea>';
+    });
+    h+='</div>';
     h+='</div>';
   }
   // Revision history
@@ -29603,7 +29582,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
   h+='</div>';
   h+='<div style="padding:12px 20px;border-top:1px solid #e0e8f0;display:flex;gap:10px;justify-content:flex-end;flex-shrink:0">';
   window._supReviewArgs={reviewKey:reviewKey,obsIds:obsList.map(function(o){return o.id;}),sessionPath:rvData.sessionPath||'',submittedBy:rvData.submittedBy||'',submittedAt:rvData.submittedAt||''};
-  h+='<button id="_supSubmitReviewBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(alreadyReviewed?'Update Review':'Submit Review')+'</button>';
+  h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(alreadyReviewed?'Submit to Auditor':'Submit to Auditor')+'</button>';
   h+='<button onclick="document.getElementById(\'_supReviewModal\').remove()" style="padding:8px 14px;background:#eee;border:1px solid #ccc;border-radius:5px;font-size:12px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>';
   h+='</div></div>';
 
@@ -29616,7 +29595,7 @@ function _supSetObsDec(safeId, dec, obsId){
   var prev=window._supObsDecisions[obsId]||'';
   if(prev===dec){ delete window._supObsDecisions[obsId]; dec=''; }
   else { window._supObsDecisions[obsId]=dec; }
-  var defs={approved:{a:'_sobDec_a_'+safeId,ac:'#1a6030',ab:'#e8f8ee'},suggest:{a:'_sobDec_s_'+safeId,ac:'#7a5500',ab:'#fff8e6'},reject:{a:'_sobDec_r_'+safeId,ac:'#c0392b',ab:'#fdf0f0'}};
+  var defs={approved:{a:'_sobDec_a_'+safeId,ac:'#1a6030'},suggest:{a:'_sobDec_s_'+safeId,ac:'#7a5500'},reject:{a:'_sobDec_r_'+safeId,ac:'#c0392b'}};
   var keys=['approved','suggest','reject'];
   for(var _ki=0;_ki<keys.length;_ki++){
     var k=keys[_ki]; var d=defs[k];
@@ -29624,22 +29603,33 @@ function _supSetObsDec(safeId, dec, obsId){
     if(k===dec){ btn.style.background=d.ac; btn.style.color='#fff'; btn.style.borderColor=d.ac; }
     else { btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6'; }
   }
-  // Update card border to reflect decision
+  // Update row background + border to reflect decision
   var card=document.getElementById('_rmcard_'+safeId);
-  if(card){ card.style.borderColor=dec==='approved'?'#1a6030':(dec==='suggest'?'#c9962a':(dec==='reject'?'#c0392b':'#e0e8f0')); }
-  // Show/hide decision comment box
-  var cmtBox=document.getElementById('_sobDecCmtBox_'+safeId);
-  if(cmtBox){
-    if(dec==='suggest'||dec==='reject'){
-      cmtBox.style.display='block';
-      cmtBox.style.borderColor=dec==='reject'?'#c0392b':'#c9962a';
-    } else {
-      cmtBox.style.display='none';
-    }
+  if(card){
+    var rowBg=dec==='approved'?'#f0fff4':(dec==='suggest'?'#fffdf0':(dec==='reject'?'#fff8f8':'#fff'));
+    var rowBc=dec==='approved'?'#1a6030':(dec==='suggest'?'#c9962a':(dec==='reject'?'#c0392b':'#e0e8f0'));
+    card.style.background=rowBg; card.style.borderColor=rowBc; card.style.borderLeftColor=rowBc;
   }
+  // Update decision label span
+  var lblEl=document.getElementById('_sobDecLabel_'+safeId);
+  if(lblEl){
+    if(dec==='approved') lblEl.innerHTML='<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>';
+    else if(dec==='suggest') lblEl.innerHTML='<span style="color:#7a5500;font-weight:700;font-size:9.5px">Suggest</span>';
+    else if(dec==='reject') lblEl.innerHTML='<span style="color:#c0392b;font-weight:700;font-size:9.5px">Reject</span>';
+    else lblEl.innerHTML='';
+  }
+  // Show/hide decision comment row (wraps the comment box)
+  var cmtRow=document.getElementById('_sobDecCmtRow_'+safeId);
+  if(cmtRow){ cmtRow.style.display=(dec==='suggest'||dec==='reject')?'block':'none'; }
+  var cmtBox=document.getElementById('_sobDecCmtBox_'+safeId);
+  if(cmtBox){ cmtBox.style.borderColor=dec==='reject'?'#c0392b':dec==='suggest'?'#c9962a':'#dee2e6'; }
   // Show/hide Clear button
   var clrBtn=document.getElementById('_sobDec_clr_'+safeId);
   if(clrBtn){ clrBtn.style.display=dec?'inline-block':'none'; }
+  // Sync detail overlay if open
+  _supDetailSyncDecButtons(obsId);
+  // Update progress counter
+  _supUpdateProgress();
 }
 
 function _supClearObsDec(safeId, obsId){
@@ -29652,13 +29642,137 @@ function _supClearObsDec(safeId, obsId){
     btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6';
   }
   var card=document.getElementById('_rmcard_'+safeId);
-  if(card){ card.style.borderColor='#e0e8f0'; }
+  if(card){ card.style.background='#fff'; card.style.borderColor='#e0e8f0'; card.style.borderLeftColor='#e0e8f0'; }
+  var lblEl=document.getElementById('_sobDecLabel_'+safeId);
+  if(lblEl){ lblEl.innerHTML=''; }
+  var cmtRow=document.getElementById('_sobDecCmtRow_'+safeId);
+  if(cmtRow){ cmtRow.style.display='none'; }
   var cmtBox=document.getElementById('_sobDecCmtBox_'+safeId);
   if(cmtBox){ cmtBox.style.display='none'; }
   var cmtEl=document.getElementById('_sobDecCmt_'+safeId);
   if(cmtEl){ cmtEl.value=''; }
   var clrBtn=document.getElementById('_sobDec_clr_'+safeId);
   if(clrBtn){ clrBtn.style.display='none'; }
+  _supDetailSyncDecButtons(obsId);
+  _supUpdateProgress();
+}
+function _supUpdateProgress(){
+  var total=(window._supReviewObs||[]).length; if(!total) return;
+  var decided=Object.keys(window._supObsDecisions||{}).length;
+  var el=document.getElementById('_supProgressCounter'); if(!el) return;
+  var done=(decided===total);
+  el.innerHTML=decided+' of '+total+' decided'+(done?' &#10003;':'');
+  el.style.background=done?'#e8f8ee':'#f0f4f8';
+  el.style.color=done?'#1a6030':'#2a4060';
+  // Enable/disable submit button when all decided
+  var subBtn=document.getElementById('_supSubmitBtn');
+  if(subBtn){ subBtn.disabled=!done; subBtn.style.opacity=done?'1':'0.5'; subBtn.style.cursor=done?'pointer':'not-allowed'; }
+}
+function _supBulkApprove(type){
+  var obs=window._supReviewObs||[]; if(!obs.length) return;
+  for(var _bi=0;_bi<obs.length;_bi++){
+    var od=obs[_bi]; if(od.type!==type) continue;
+    window._supObsDecisions=window._supObsDecisions||{};
+    window._supObsDecisions[od.id]='approved';
+    // Update button styles
+    var defs={approved:'_sobDec_a_',suggest:'_sobDec_s_',reject:'_sobDec_r_'};
+    var keys=['approved','suggest','reject'];
+    for(var _ki=0;_ki<keys.length;_ki++){
+      var btn=document.getElementById(defs[keys[_ki]]+od.safeId); if(!btn) continue;
+      if(keys[_ki]==='approved'){ btn.style.background='#1a6030'; btn.style.color='#fff'; btn.style.borderColor='#1a6030'; }
+      else { btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6'; }
+    }
+    var card=document.getElementById('_rmcard_'+od.safeId);
+    if(card){ card.style.background='#f0fff4'; card.style.borderColor='#1a6030'; card.style.borderLeftColor='#1a6030'; }
+    var lblEl=document.getElementById('_sobDecLabel_'+od.safeId);
+    if(lblEl){ lblEl.innerHTML='<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>'; }
+    var cmtRow=document.getElementById('_sobDecCmtRow_'+od.safeId);
+    if(cmtRow){ cmtRow.style.display='none'; }
+    var clrBtn=document.getElementById('_sobDec_clr_'+od.safeId);
+    if(clrBtn){ clrBtn.style.display='inline-block'; }
+  }
+  _supUpdateProgress();
+}
+function _supShowObsDetail(idx){
+  var obs=window._supReviewObs; if(!obs||idx<0||idx>=obs.length) return;
+  var od=obs[idx];
+  var sensColors={'High':'#c0392b','M to H':'#e67e22','Medium-High':'#e67e22','L to M':'#2980b9','Low-Medium':'#2980b9','Low':'#27ae60'};
+  var sensBg={'High':'#fdecea','M to H':'#fef3e2','Medium-High':'#fef3e2','L to M':'#eaf4fb','Low-Medium':'#eaf4fb','Low':'#e9f7ef'};
+  var ex=document.getElementById('_supDetOverlay'); if(ex) ex.remove();
+  var overlay=document.createElement('div');
+  overlay.id='_supDetOverlay';
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:12000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;box-sizing:border-box;font-family:Inter,sans-serif';
+  var dh='<div style="background:#fff;border-radius:8px;width:100%;max-width:700px;box-shadow:0 12px 48px rgba(0,0,0,.35);overflow:hidden;margin:auto">';
+  // Header bar
+  dh+='<div style="background:#1a3a5c;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px">';
+  dh+='<span style="font-size:12px;font-weight:800;background:#fff;color:#1a3a5c;padding:2px 7px;border-radius:8px;flex-shrink:0">'+(idx+1)+'/'+(obs.length)+'</span>';
+  dh+='<span style="font-size:13px;font-weight:700;flex:1;line-height:1.3">'+esc(od.title)+'</span>';
+  dh+='<div style="display:flex;gap:6px;flex-shrink:0">';
+  dh+=(idx>0?'<button onclick="_supShowObsDetail('+(idx-1)+')" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#8592; Prev</button>':'');
+  dh+=(idx<obs.length-1?'<button onclick="_supShowObsDetail('+(idx+1)+')" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Next &#8594;</button>':'');
+  dh+='<button onclick="document.getElementById(\'_supDetOverlay\').remove()" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10005;</button>';
+  dh+='</div></div>';
+  dh+='<div style="padding:16px 18px">';
+  // Badges
+  if(od.sensVal||od.cosoComp){
+    dh+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">';
+    if(od.sensVal) dh+='<span style="font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:10px;background:'+(sensBg[od.sensVal]||'#eee')+';color:'+(sensColors[od.sensVal]||'#555')+'">Sensitivity: '+esc(od.sensVal)+'</span>';
+    if(od.cosoComp) dh+='<span style="font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:10px;background:#f0eeff;color:#5b3fa0">COSO: '+esc(od.cosoComp)+'</span>';
+    dh+='</div>';
+  }
+  var _lbl=function(t,clr){ return '<div style="font-size:9.5px;font-weight:700;color:'+(clr||'#888')+';text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">'+t+'</div>'; };
+  var _box=function(txt,bg,bc){ return '<div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:10px;padding:9px 11px;background:'+bg+';border-left:3px solid '+bc+';border-radius:3px">'+esc(txt)+'</div>'; };
+  if(od.obsText){ dh+=_lbl('Finding'); dh+=_box(od.obsText,'#fffbe6','#c9962a'); }
+  if(od.recText){ dh+=_lbl('Recommendation'); dh+=_box(od.recText,'#f0f8ff','#2980b9'); }
+  if(od.brNotes){ dh+=_lbl('Branch Notes / Tables'); dh+=_box(od.brNotes,'#f8f9fa','#aab'); }
+  if(od.bhResp){ dh+=_lbl('Branch Head / Auditee Response','#1a6030'); dh+=_box(od.bhResp,'#e8f8ee','#1a6030'); }
+  if(od.roResp){ dh+=_lbl('RO Auditee Response','#1a3a5c'); dh+=_box(od.roResp,'#e8f0fb','#1a3a5c'); }
+  if(od.hoResp){ dh+=_lbl('HO Auditee Response','#7a2800'); dh+=_box(od.hoResp,'#fef3e2','#e67e22'); }
+  if(od.linkedAnnex){ dh+=_lbl('Annexure '+(od.linkedAnnex.label||od.annexLabel)); dh+=_box((od.linkedAnnex.title||od.linkedAnnex.label||od.annexLabel)+(od.linkedAnnex.text?'\n\n'+od.linkedAnnex.text:''),'#f8f9fa','#aaa'); }
+  else if(od.annexLabel){ dh+=_lbl('Annexure'); dh+='<div style="font-size:11px;color:#555;margin-bottom:10px">'+esc(od.annexLabel)+'</div>'; }
+  if(od.prevObs){ dh+=_lbl('Your previous comment','#7a5500'); dh+=_box(od.prevObs,'#fffbe6','#c9962a'); }
+  if(od.audReply){ dh+=_lbl(esc(od.auditorRepliedBy)+' reply','#1a6030'); dh+=_box(od.audReply,'#e8f8ee','#1a6030'); }
+  // Decision buttons in detail overlay
+  dh+='<div style="border-top:1px solid #e0e8f0;margin-top:10px;padding-top:12px">';
+  dh+='<div style="font-size:10.5px;font-weight:700;color:#2a4060;margin-bottom:8px">Your Decision on this Observation:</div>';
+  dh+='<div style="display:flex;gap:7px;flex-wrap:wrap">';
+  var dbs2='border-radius:5px;padding:6px 14px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;border:1px solid;transition:all .15s';
+  var curDec=window._supObsDecisions[od.id]||'';
+  dh+='<button type="button" id="_detDec_a_'+od.safeId+'" onclick="_supSetObsDec(\''+od.safeId+'\',\'approved\',\''+esc(od.id)+'\');_supDetailSyncDecButtons(\''+esc(od.id)+'\')" style="'+dbs2+';background:'+(curDec==='approved'?'#1a6030':'#f8f9fa')+';color:'+(curDec==='approved'?'#fff':'#555')+';border-color:'+(curDec==='approved'?'#1a6030':'#dee2e6')+'">&#10003; Approve</button>';
+  dh+='<button type="button" id="_detDec_s_'+od.safeId+'" onclick="_supSetObsDec(\''+od.safeId+'\',\'suggest\',\''+esc(od.id)+'\');_supDetailSyncDecButtons(\''+esc(od.id)+'\')" style="'+dbs2+';background:'+(curDec==='suggest'?'#7a5500':'#f8f9fa')+';color:'+(curDec==='suggest'?'#fff':'#555')+';border-color:'+(curDec==='suggest'?'#7a5500':'#dee2e6')+'">~ Suggest Change</button>';
+  dh+='<button type="button" id="_detDec_r_'+od.safeId+'" onclick="_supSetObsDec(\''+od.safeId+'\',\'reject\',\''+esc(od.id)+'\');_supDetailSyncDecButtons(\''+esc(od.id)+'\')" style="'+dbs2+';background:'+(curDec==='reject'?'#c0392b':'#f8f9fa')+';color:'+(curDec==='reject'?'#fff':'#555')+';border-color:'+(curDec==='reject'?'#c0392b':'#dee2e6')+'">&#10007; Reject</button>';
+  dh+='</div>';
+  // Comment textarea synced to main table
+  dh+='<div id="_detDecCmtBox_'+od.safeId+'" style="display:'+(curDec==='suggest'||curDec==='reject'?'block':'none')+';margin-top:9px">';
+  dh+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:4px">Reason / Comment</div>';
+  var curCmtVal=document.getElementById('_sobDecCmt_'+od.safeId);
+  var curCmtTxt=curCmtVal?curCmtVal.value:'';
+  dh+='<textarea id="_detDecCmt_'+od.safeId+'" rows="2" oninput="_supSyncDetDecCmt(\''+od.safeId+'\')" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:5px 7px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change...">'+esc(curCmtTxt)+'</textarea>';
+  dh+='</div></div>';
+  dh+='</div></div>';
+  overlay.innerHTML=dh;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',function(e){ if(e.target===overlay) overlay.remove(); });
+}
+function _supDetailSyncDecButtons(obsId){
+  if(!obsId) return;
+  var ob=null; var obs=window._supReviewObs||[];
+  for(var _si=0;_si<obs.length;_si++){ if(obs[_si].id===obsId){ ob=obs[_si]; break; } }
+  if(!ob) return;
+  var curDec=window._supObsDecisions[obsId]||'';
+  var keys=['approved','suggest','reject']; var cols={approved:'#1a6030',suggest:'#7a5500',reject:'#c0392b'};
+  keys.forEach(function(k){
+    var btn=document.getElementById('_detDec_'+k.charAt(0)+'_'+ob.safeId); if(!btn) return;
+    if(k===curDec){ btn.style.background=cols[k]; btn.style.color='#fff'; btn.style.borderColor=cols[k]; }
+    else { btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6'; }
+  });
+  var detBox=document.getElementById('_detDecCmtBox_'+ob.safeId);
+  if(detBox){ detBox.style.display=(curDec==='suggest'||curDec==='reject')?'block':'none'; }
+}
+function _supSyncDetDecCmt(safeId){
+  var src=document.getElementById('_detDecCmt_'+safeId);
+  var dst=document.getElementById('_sobDecCmt_'+safeId);
+  if(src&&dst){ dst.value=src.value; }
 }
 
 function _supSelectDecision(val){
