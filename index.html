@@ -29507,21 +29507,39 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
       if(!sObs.length) return '';
       var sh='';
       var dbs='border-radius:3px;padding:2px 8px;font-size:10px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;border:1px solid;transition:all .15s;white-space:nowrap';
-      sh+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">';
+      var _secId='_sec_'+sKey;
+      sh+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">';
       sh+='<div style="font-size:10.5px;font-weight:800;color:#2a4060;text-transform:uppercase;letter-spacing:.5px">'+sLabel+' ('+sObs.length+')</div>';
-      sh+='<button type="button" onclick="_supBulkApprove(\''+sKey+'\')" style="font-size:9.5px;font-weight:700;padding:2px 10px;border-radius:4px;background:#e8f8ee;color:#1a6030;border:1px solid #b2dfcd;cursor:pointer;font-family:Inter,sans-serif">&#10003; Approve All '+sLabel+'</button>';
+      sh+='<button type="button" onclick="_supBulkApprove(\''+sKey+'\',false)" style="font-size:9.5px;font-weight:700;padding:2px 10px;border-radius:4px;background:#e8f8ee;color:#1a6030;border:1px solid #b2dfcd;cursor:pointer;font-family:Inter,sans-serif">&#10003; Approve All</button>';
+      sh+='<button type="button" id="_clrAll_'+sKey+'" onclick="_supBulkApprove(\''+sKey+'\',true)" style="font-size:9.5px;font-weight:700;padding:2px 10px;border-radius:4px;background:#f8f9fa;color:#888;border:1px solid #dee2e6;cursor:pointer;font-family:Inter,sans-serif">&#215; Clear All</button>';
       sh+='</div>';
       sObs.forEach(function(od){
         var _aA=(od.curObsDec==='approved'); var _sA=(od.curObsDec==='suggest'); var _rA=(od.curObsDec==='reject');
         var rowBg=_aA?'#f0fff4':(_sA?'#fffdf0':(_rA?'#fff8f8':'#fff'));
         var rowBorder=_aA?'#1a6030':(_sA?'#c9962a':(_rA?'#c0392b':'#e0e8f0'));
         var decLabel=_aA?'<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>':(_sA?'<span style="color:#7a5500;font-weight:700;font-size:9.5px">Suggest</span>':(_rA?'<span style="color:#c0392b;font-weight:700;font-size:9.5px">Reject</span>':''));
-        sh+='<div id="_rmcard_'+od.safeId+'" style="background:'+rowBg+';border:1px solid '+rowBorder+';border-left:3px solid '+rowBorder+';border-radius:5px;margin-bottom:5px;padding:7px 10px;display:flex;align-items:center;gap:8px;transition:background .2s">';
+        // Communication trail — amber badge for prev comment, green for auditor reply
+        var _trailBadge='';
+        var _trailHtml='';
+        var _trailId='_trail_'+od.safeId;
+        if(od.audReply){
+          _trailBadge='<span style="display:inline-block;font-size:8.5px;font-weight:800;padding:1px 7px;border-radius:8px;background:#1a6030;color:#fff;vertical-align:middle;cursor:pointer;flex-shrink:0" onclick="_supToggleTrail(\''+_trailId+'\')">&#128172; Replied</span>';
+          _trailHtml='<div id="'+_trailId+'" style="display:none;margin-top:6px;border-left:3px solid #1a6030;border-radius:3px;overflow:hidden">';
+          if(od.prevObs) _trailHtml+='<div style="padding:5px 9px;background:#fffbe6;border-bottom:1px solid #f5e090"><div style="font-size:8.5px;font-weight:800;color:#7a5500;margin-bottom:2px">Your previous comment:</div><div style="font-size:11px;color:#5a3a00;white-space:pre-wrap">'+esc(od.prevObs)+'</div></div>';
+          _trailHtml+='<div style="padding:5px 9px;background:#e8f8ee"><div style="font-size:8.5px;font-weight:800;color:#1a6030;margin-bottom:2px">'+esc(od.auditorRepliedBy)+'\'s reply:</div><div style="font-size:11px;color:#1a3a5c;white-space:pre-wrap">'+esc(od.audReply)+'</div></div>';
+          _trailHtml+='</div>';
+        } else if(od.prevObs){
+          _trailBadge='<span style="display:inline-block;font-size:8.5px;font-weight:800;padding:1px 7px;border-radius:8px;background:#c9962a;color:#fff;vertical-align:middle;cursor:pointer;flex-shrink:0" onclick="_supToggleTrail(\''+_trailId+'\')">&#128204; Commented</span>';
+          _trailHtml='<div id="'+_trailId+'" style="display:none;margin-top:6px;border-left:3px solid #c9962a;border-radius:3px;overflow:hidden">';
+          _trailHtml+='<div style="padding:5px 9px;background:#fffbe6"><div style="font-size:8.5px;font-weight:800;color:#7a5500;margin-bottom:2px">Your previous comment:</div><div style="font-size:11px;color:#5a3a00;white-space:pre-wrap">'+esc(od.prevObs)+'</div></div>';
+          _trailHtml+='</div>';
+        }
+        sh+='<div style="margin-bottom:5px">';
+        sh+='<div id="_rmcard_'+od.safeId+'" style="background:'+rowBg+';border:1px solid '+rowBorder+';border-left:3px solid '+rowBorder+';border-radius:5px;padding:7px 10px;display:flex;align-items:center;gap:8px;transition:background .2s">';
         sh+='<span style="font-size:10px;font-weight:800;color:#1a3a5c;width:20px;text-align:center;flex-shrink:0">'+(od.idx+1)+'</span>';
         sh+='<div style="flex:1;min-width:0">';
         sh+='<div style="font-size:11.5px;font-weight:600;color:#1a3a5c;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(od.title)+'</div>';
-        if(od.audReply) sh+='<div style="font-size:9px;color:#1a6030;margin-top:1px">&#128172; Auditor replied</div>';
-        else if(od.prevObs) sh+='<div style="font-size:9px;color:#7a5500;margin-top:1px">&#128204; Prev comment</div>';
+        if(_trailBadge) sh+='<div style="margin-top:3px">'+_trailBadge+'</div>';
         sh+='</div>';
         if(od.sensVal) sh+='<span style="font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:'+(_sensBg[od.sensVal]||'#eee')+';color:'+(_sensColors[od.sensVal]||'#555')+'">'+esc(od.sensVal)+'</span>';
         sh+='<div style="display:flex;gap:3px;align-items:center;flex-shrink:0">';
@@ -29534,6 +29552,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
         sh+='</div>';
         sh+='<button type="button" onclick="_supShowObsDetail('+od.idx+')" style="font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:4px;background:#e8f0fb;border:1px solid #c8d8ec;color:#1a3a5c;cursor:pointer;font-family:Inter,sans-serif;white-space:nowrap;flex-shrink:0">&#128269; Detail</button>';
         sh+='</div>';
+        // Inline communication trail (shown/hidden by badge click)
+        if(_trailHtml) sh+=_trailHtml;
         // Hidden decision comment box (preserved for submit collect)
         var _decCurCmt=((_exObsDec[od.id]==='suggest'||_exObsDec[od.id]==='reject')&&(rvData.obsDecisionComments||{})[od.id])?((rvData.obsDecisionComments||{})[od.id]):'';
         var _decBoxBorder=_rA?'#c0392b':(_sA?'#c9962a':'#dee2e6');
@@ -29542,6 +29562,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
         sh+='<div style="font-size:9px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:3px">Reason / Comment (required for Suggest or Reject)</div>';
         sh+='<textarea id="_sobDecCmt_'+od.safeId+'" data-obsid="'+esc(od.id)+'" rows="2" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:3px;padding:4px 6px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change...">'+esc(_decCurCmt)+'</textarea>';
         sh+='</div></div>';
+        sh+='</div>'; // close outer wrapper div for row+trail+cmtRow
       });
       return sh;
     };
@@ -29668,30 +29689,52 @@ function _supUpdateProgress(){
   var subBtn=document.getElementById('_supSubmitBtn');
   if(subBtn){ subBtn.disabled=!done; subBtn.style.opacity=done?'1':'0.5'; subBtn.style.cursor=done?'pointer':'not-allowed'; }
 }
-function _supBulkApprove(type){
+function _supBulkApprove(type, clearAll){
   var obs=window._supReviewObs||[]; if(!obs.length) return;
   for(var _bi=0;_bi<obs.length;_bi++){
     var od=obs[_bi]; if(od.type!==type) continue;
     window._supObsDecisions=window._supObsDecisions||{};
-    window._supObsDecisions[od.id]='approved';
-    // Update button styles
-    var defs={approved:'_sobDec_a_',suggest:'_sobDec_s_',reject:'_sobDec_r_'};
-    var keys=['approved','suggest','reject'];
-    for(var _ki=0;_ki<keys.length;_ki++){
-      var btn=document.getElementById(defs[keys[_ki]]+od.safeId); if(!btn) continue;
-      if(keys[_ki]==='approved'){ btn.style.background='#1a6030'; btn.style.color='#fff'; btn.style.borderColor='#1a6030'; }
-      else { btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6'; }
+    if(clearAll){
+      // Only clear obs that are currently Approved; leave Suggest/Reject untouched
+      if(window._supObsDecisions[od.id]==='approved'){
+        delete window._supObsDecisions[od.id];
+        var defs2={approved:'_sobDec_a_',suggest:'_sobDec_s_',reject:'_sobDec_r_'};
+        var keys2=['approved','suggest','reject'];
+        for(var _ki2=0;_ki2<keys2.length;_ki2++){
+          var btn2=document.getElementById(defs2[keys2[_ki2]]+od.safeId); if(!btn2) continue;
+          btn2.style.background='#f8f9fa'; btn2.style.color='#555'; btn2.style.borderColor='#dee2e6';
+        }
+        var card2=document.getElementById('_rmcard_'+od.safeId);
+        if(card2){ card2.style.background='#fff'; card2.style.borderColor='#e0e8f0'; card2.style.borderLeftColor='#e0e8f0'; }
+        var lbl2=document.getElementById('_sobDecLabel_'+od.safeId);
+        if(lbl2){ lbl2.innerHTML=''; }
+        var clr2=document.getElementById('_sobDec_clr_'+od.safeId);
+        if(clr2){ clr2.style.display='none'; }
+      }
+    } else {
+      window._supObsDecisions[od.id]='approved';
+      var defs={approved:'_sobDec_a_',suggest:'_sobDec_s_',reject:'_sobDec_r_'};
+      var keys=['approved','suggest','reject'];
+      for(var _ki=0;_ki<keys.length;_ki++){
+        var btn=document.getElementById(defs[keys[_ki]]+od.safeId); if(!btn) continue;
+        if(keys[_ki]==='approved'){ btn.style.background='#1a6030'; btn.style.color='#fff'; btn.style.borderColor='#1a6030'; }
+        else { btn.style.background='#f8f9fa'; btn.style.color='#555'; btn.style.borderColor='#dee2e6'; }
+      }
+      var card=document.getElementById('_rmcard_'+od.safeId);
+      if(card){ card.style.background='#f0fff4'; card.style.borderColor='#1a6030'; card.style.borderLeftColor='#1a6030'; }
+      var lblEl=document.getElementById('_sobDecLabel_'+od.safeId);
+      if(lblEl){ lblEl.innerHTML='<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>'; }
+      var cmtRow=document.getElementById('_sobDecCmtRow_'+od.safeId);
+      if(cmtRow){ cmtRow.style.display='none'; }
+      var clrBtn=document.getElementById('_sobDec_clr_'+od.safeId);
+      if(clrBtn){ clrBtn.style.display='inline-block'; }
     }
-    var card=document.getElementById('_rmcard_'+od.safeId);
-    if(card){ card.style.background='#f0fff4'; card.style.borderColor='#1a6030'; card.style.borderLeftColor='#1a6030'; }
-    var lblEl=document.getElementById('_sobDecLabel_'+od.safeId);
-    if(lblEl){ lblEl.innerHTML='<span style="color:#1a6030;font-weight:700;font-size:9.5px">Approved</span>'; }
-    var cmtRow=document.getElementById('_sobDecCmtRow_'+od.safeId);
-    if(cmtRow){ cmtRow.style.display='none'; }
-    var clrBtn=document.getElementById('_sobDec_clr_'+od.safeId);
-    if(clrBtn){ clrBtn.style.display='inline-block'; }
   }
   _supUpdateProgress();
+}
+function _supToggleTrail(id){
+  var el=document.getElementById(id); if(!el) return;
+  el.style.display=el.style.display==='none'?'block':'none';
 }
 function _supShowObsDetail(idx){
   var obs=window._supReviewObs; if(!obs||idx<0||idx>=obs.length) return;
