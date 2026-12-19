@@ -6101,6 +6101,7 @@ function renderRpt(){
         +'<option value="Repeated"'+(tc==='repeated'?' selected':'')+'>Repeated</option>'
       +'</select>';
       h+='<button class="odl" title="Remove this observation" onclick="remObs(\''+o.id+'\')">&#10005;</button>';
+      if(!o.custom){h+='<button id="oc-prop-btn-'+o.id+'" onclick="_ocShowProposeModal(\''+o.id+'\')" title="Propose an amendment to the standard text of this observation in the data bank" style="padding:2px 8px;font-size:10px;font-weight:700;border-radius:8px;border:1px solid #c8a040;background:#fffbe6;color:#8a6000;cursor:pointer;font-family:inherit;white-space:nowrap;flex-shrink:0">&#9873; Propose Std. Change</button>';}
       h+='</div>'; // end .och-ctrl
       h+='</div>'; // end .och
       h+='<div class="ocb">';
@@ -32034,6 +32035,178 @@ function _actStartTimer(){
 window.addEventListener('beforeunload',function(){ _actFlush({silent:true}); });
 
 // ── End Activity Log ──────────────────────────────────────────────────────────
+
+// ── OBS CHANGE MANAGEMENT — Phase 1: Proposal Submission ─────────────────────
+// Auditors/supervisors propose amendments to standard obs/rec bank text.
+// Proposals stored per-auditor in cloud: sessions-dev/_system/obs_proposals_{slug}.json
+// Approval chain (Phase 2+): RO recommends → HO approves → bank auto-updates.
+
+var _OC_LOCAL_KEY = '_BRAINS_OC_QUEUE';  // localStorage key for local queue
+var _ocModalOpen  = false;
+
+function _ocCurrentUser(){
+  try{ return JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){ return {}; }
+}
+
+function _ocGetLocalQueue(){
+  try{ return JSON.parse(localStorage.getItem(_OC_LOCAL_KEY)||'[]'); }catch(e){ return []; }
+}
+
+function _ocSaveLocalQueue(arr){
+  try{ localStorage.setItem(_OC_LOCAL_KEY, JSON.stringify(arr)); }catch(e){}
+}
+
+function _ocShowProposeModal(obsId){
+  var obs=null;
+  for(var i=0;i<DB.observations.length;i++){ if(DB.observations[i].id===obsId){ obs=DB.observations[i]; break; } }
+  if(!obs) return;
+
+  var bankObs=obs.observation||'';
+  var bankRec=obs.recommendation||'';
+
+  var old=document.getElementById('oc-propose-modal');
+  if(old) old.parentNode.removeChild(old);
+
+  var m=document.createElement('div');
+  m.id='oc-propose-modal';
+  m.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
+  m.innerHTML=''
+    +'<div style="background:#fff;border-radius:8px;width:min(760px,96vw);max-height:90vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.3)">'
+    +'<div style="background:#1a3a5c;color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;border-radius:8px 8px 0 0">'
+    +'<div><div style="font-size:14px;font-weight:700">&#9873; Propose Standard Amendment</div>'
+    +'<div style="font-size:11px;opacity:.8;margin-top:2px">'+esc(obs.title)+' &mdash; '+esc(obs.id)+'</div></div>'
+    +'<button onclick="_ocCloseModal()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:0 4px">&#10005;</button>'
+    +'</div>'
+    +'<div style="padding:16px 18px">'
+    +'<div style="font-size:11px;color:#6a5000;margin-bottom:14px;padding:8px 12px;background:#fffbe6;border:1px solid #f0d060;border-radius:4px">&#9432; You are proposing a change to the <strong>standard bank text</strong> for this observation. This will be reviewed by RO and HO Supervisors before any update to the data bank is made.</div>'
+    +'<div style="margin-bottom:10px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Current Standard Observation Text</div>'
+    +'<div style="background:#f4f6f9;border:1px solid #dde2ea;border-radius:4px;padding:9px 12px;font-size:12px;color:#444;line-height:1.6;max-height:110px;overflow-y:auto;white-space:pre-wrap">'+esc(bankObs)+'</div>'
+    +'</div>'
+    +'<div style="margin-bottom:14px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Proposed Observation Text <span style="font-size:9px;font-weight:400;color:#888;text-transform:none">(leave unchanged if no edit needed)</span></div>'
+    +'<textarea id="oc-prop-obs" style="width:100%;box-sizing:border-box;min-height:88px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical">'+esc(bankObs)+'</textarea>'
+    +'</div>'
+    +'<div style="margin-bottom:10px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Current Standard Recommendation Text</div>'
+    +'<div style="background:#f4f6f9;border:1px solid #dde2ea;border-radius:4px;padding:9px 12px;font-size:12px;color:#444;line-height:1.6;max-height:110px;overflow-y:auto;white-space:pre-wrap">'+esc(bankRec)+'</div>'
+    +'</div>'
+    +'<div style="margin-bottom:14px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Proposed Recommendation Text <span style="font-size:9px;font-weight:400;color:#888;text-transform:none">(leave unchanged if no edit needed)</span></div>'
+    +'<textarea id="oc-prop-rec" style="width:100%;box-sizing:border-box;min-height:88px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical">'+esc(bankRec)+'</textarea>'
+    +'</div>'
+    +'<div style="margin-bottom:6px">'
+    +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#1a3a5c;margin-bottom:4px">Reason for Proposed Change <span style="color:#c0392b">*</span></div>'
+    +'<textarea id="oc-prop-reason" style="width:100%;box-sizing:border-box;min-height:60px;padding:9px 12px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;line-height:1.6;resize:vertical" placeholder="Explain why this change should be made to the standard text..."></textarea>'
+    +'</div>'
+    +'</div>'
+    +'<div style="padding:12px 18px;border-top:1px solid #dde2ea;display:flex;justify-content:flex-end;gap:10px">'
+    +'<button onclick="_ocCloseModal()" style="padding:7px 18px;border:1px solid #bbb;background:#f5f5f5;border-radius:5px;font-size:12.5px;cursor:pointer;font-family:inherit">Cancel</button>'
+    +'<button onclick="_ocSubmitProposal(\''+obsId+'\')" style="padding:7px 18px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">&#10003; Submit Proposal</button>'
+    +'</div>'
+    +'</div>';
+
+  document.body.appendChild(m);
+  _ocModalOpen=true;
+  m.addEventListener('click',function(e){ if(e.target===m) _ocCloseModal(); });
+}
+
+function _ocCloseModal(){
+  var m=document.getElementById('oc-propose-modal');
+  if(m) m.parentNode.removeChild(m);
+  _ocModalOpen=false;
+}
+
+function _ocSubmitProposal(obsId){
+  var propObs=((document.getElementById('oc-prop-obs'))||{}).value||'';
+  var propRec=((document.getElementById('oc-prop-rec'))||{}).value||'';
+  var reason=((document.getElementById('oc-prop-reason'))||{}).value||'';
+
+  if(!reason.trim()){ alert('Please enter a reason for the proposed change.'); return; }
+
+  var obs=null;
+  for(var i=0;i<DB.observations.length;i++){ if(DB.observations[i].id===obsId){ obs=DB.observations[i]; break; } }
+  if(!obs) return;
+
+  var bankObs=obs.observation||'';
+  var bankRec=obs.recommendation||'';
+  var obsChanged=(propObs.trim()!==bankObs.trim());
+  var recChanged=(propRec.trim()!==bankRec.trim());
+  if(!obsChanged&&!recChanged){ alert('No changes detected. The proposed text matches the current standard text.'); return; }
+
+  var userObj=_ocCurrentUser();
+  var cfg=_csGetCfg();
+  var slug=_csAuditorSlug(cfg);
+  var brcode=((document.getElementById('brcode'))||{}).value||'';
+  var brname=((document.getElementById('brname'))||{}).value||'';
+  var now=new Date().toISOString();
+
+  var proposal={
+    id:'chg_'+Date.now(),
+    obs_id:obsId,
+    obs_title:obs.title||'',
+    obs_category:obs.category||'',
+    current_obs:bankObs,
+    current_rec:bankRec,
+    proposed_obs:obsChanged?propObs:null,
+    proposed_rec:recChanged?propRec:null,
+    reason:reason,
+    proposed_by:slug,
+    proposed_by_name:userObj.name||slug,
+    proposed_by_role:userObj.role||'auditor',
+    proposed_at:now,
+    branch_code:brcode,
+    branch_name:brname,
+    status:'pending',
+    audit_trail:[{action:'submitted',by:slug,at:now,note:reason}]
+  };
+
+  var local=_ocGetLocalQueue();
+  local.push(proposal);
+  _ocSaveLocalQueue(local);
+
+  _ocFlushProposals(function(ok){
+    _ocCloseModal();
+    var btn=document.getElementById('oc-prop-btn-'+obsId);
+    if(btn){ btn.innerHTML='&#10003; Submitted'; btn.style.background='#2a7a40'; btn.style.borderColor='#1a6030'; btn.style.color='#fff'; btn.disabled=true; }
+    if(ok){
+      flash('brains-flash','Amendment proposal submitted and saved to cloud.','success');
+    } else {
+      flash('brains-flash','Amendment proposal saved locally. Will sync to cloud when cloud is available.','info');
+    }
+  });
+}
+
+function _ocFlushProposals(cb){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ if(cb) cb(false); return; }
+  var slug=_csAuditorSlug(cfg);
+  var path=_SESSIONS_ROOT+'/_system/obs_proposals_'+slug+'.json';
+  var base='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo;
+  var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json','Content-Type':'application/json'};
+
+  fetch(base+'/contents/'+path,{headers:hdrs})
+  .then(function(r){ return r.status===404?null:r.json(); })
+  .then(function(existing){
+    var prev=[]; var sha=null;
+    if(existing&&existing.content){ try{ prev=JSON.parse(_csB64Dec(existing.content.replace(/\s/g,''))); }catch(e){} sha=existing.sha||null; }
+    var local=_ocGetLocalQueue();
+    var existIds={};
+    for(var i=0;i<prev.length;i++) existIds[prev[i].id]=true;
+    var merged=prev.slice();
+    for(var j=0;j<local.length;j++){ if(!existIds[local[j].id]) merged.push(local[j]); }
+    var body={message:'[BRAINS-OC] obs proposal: '+slug,content:_csB64Enc(JSON.stringify(merged,null,2))};
+    if(sha) body.sha=sha;
+    return fetch(base+'/contents/'+path,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .then(function(r){
+    if(r&&r.ok){ _ocSaveLocalQueue([]); if(cb) cb(true); }
+    else { if(cb) cb(false); }
+  })
+  .catch(function(){ if(cb) cb(false); });
+}
+
+// ── End OBS Change Management ─────────────────────────────────────────────────
 
 function _adminFormulaExample(fc){
   // ── Fixed scenario inputs ──────────────────────────────────────────────────
