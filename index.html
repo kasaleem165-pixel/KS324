@@ -29338,7 +29338,7 @@ function _supOpenReview(reviewKey){
       try{ rvData=JSON.parse(_csB64Dec(reviewFile.content.replace(/\s/g,''))); }catch(e){}
     }
     var sessionPath=rvData.sessionPath||'';
-    if(!sessionPath){ _supBuildReviewModal(reviewKey,rvData,[]); return; }
+    if(!sessionPath){ _supBuildReviewModal(reviewKey,rvData,[],{},{},[]); return; }
     fetch(_csRepoBase(cfg)+'/contents/'+sessionPath,{headers:_csHdrs(cfg)})
     .then(function(r){ return r.ok?r.json():null; })
     .then(function(sessFile){
@@ -29369,16 +29369,34 @@ function _supOpenReview(reviewKey){
         if(replyFile&&replyFile.content){
           try{ replyData=JSON.parse(_csB64Dec(replyFile.content.replace(/\s/g,''))); }catch(e){}
         }
-        _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData);
+        // Load this auditor's obs proposals — filter to pending proposals for this branch
+        var audSlug=sessionPath.split('/').pop().replace('.json','');
+        var spParts=sessionPath.split('/');
+        var brFolder=spParts.length>2?spParts[2]:'';
+        var brCode=brFolder?brFolder.split('_')[0]:'';
+        var propPath=_SESSIONS_ROOT+'/_system/obs_proposals_'+audSlug+'.json';
+        fetch(_csRepoBase(cfg)+'/contents/'+propPath,{headers:_csHdrs(cfg)})
+        .then(function(pr){ return pr.status===404?null:pr.json(); })
+        .then(function(propFile){
+          var allProps=[];
+          if(propFile&&propFile.content){ try{ allProps=JSON.parse(_csB64Dec(propFile.content.replace(/\s/g,''))); }catch(e){} }
+          var props=[];
+          for(var _pi=0;_pi<allProps.length;_pi++){
+            var _pp=allProps[_pi];
+            if(_pp.status==='pending'&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
+          }
+          _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
+        })
+        .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,[],audSlug); });
       })
-      .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,{},sessData); });
+      .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,{},sessData,[],''); });
     })
     .catch(function(){ _supBuildReviewModal(reviewKey,rvData,[],{}); });
   })
   .catch(function(){ _supBuildReviewModal(reviewKey,{},{},{}); });
 }
 
-function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
+function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug){
   replyData=replyData||{};
   sessData=sessData||{};
   var _sdSens=sessData.sensitivityMap||{};
@@ -29424,6 +29442,9 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData){
     h+='</div>';
   }
   h+='<div style="overflow-y:auto;padding:20px;flex:1">';
+  // Proposed amendments panel (Phase 2)
+  var _ocUserObj=_ocCurrentUser();
+  h+=_ocRenderProposalsPanelHtml(ocProposals||[],_ocUserObj.role||'',ocAudSlug||'');
   // Decision
   h+='<input type="hidden" id="_supDecisionVal" value="'+esc(existingDecision)+'">';
   h+='<div style="margin-bottom:16px"><div style="font-size:11.5px;font-weight:700;color:#2a4060;margin-bottom:8px">Overall Decision</div>';
@@ -32037,6 +32058,35 @@ window.addEventListener('beforeunload',function(){ _actFlush({silent:true}); });
 
 // ── End Activity Log ──────────────────────────────────────────────────────────
 
+// ── Word-level diff (LCS algorithm) ──────────────────────────────────────────
+function _rvDiffHtml(origText, revisedText){
+  var ow=(origText||'').replace(/\s+/g,' ').trim().split(' ');
+  var rw=(revisedText||'').replace(/\s+/g,' ').trim().split(' ');
+  if(!ow[0]) ow=[];
+  if(!rw[0]) rw=[];
+  var m=ow.length, n=rw.length, i, j;
+  var dp=[];
+  for(i=0;i<=m;i++){dp[i]=[];for(j=0;j<=n;j++)dp[i][j]=0;}
+  for(i=1;i<=m;i++)for(j=1;j<=n;j++){
+    dp[i][j]=ow[i-1]===rw[j-1]?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);
+  }
+  var ops=[];
+  i=m;j=n;
+  while(i>0||j>0){
+    if(i>0&&j>0&&ow[i-1]===rw[j-1]){ops.unshift({t:ow[i-1],s:'eq'});i--;j--;}
+    else if(j>0&&(i===0||dp[i][j-1]>=dp[i-1][j])){ops.unshift({t:rw[j-1],s:'add'});j--;}
+    else{ops.unshift({t:ow[i-1],s:'del'});i--;}
+  }
+  var oH='',rH='',uH='';
+  for(var k=0;k<ops.length;k++){
+    var op=ops[k];
+    if(op.s==='eq'){oH+=esc(op.t)+' ';rH+=esc(op.t)+' ';uH+=esc(op.t)+' ';}
+    else if(op.s==='del'){oH+='<span style="background:#fdd;color:#900;text-decoration:line-through;border-radius:2px;padding:0 2px">'+esc(op.t)+'</span> ';uH+='<span style="background:#fdd;color:#900;text-decoration:line-through;border-radius:2px;padding:0 2px">'+esc(op.t)+'</span> ';}
+    else{rH+='<span style="background:#dfd;color:#060;border-radius:2px;padding:0 2px">'+esc(op.t)+'</span> ';uH+='<span style="background:#dfd;color:#060;border-radius:2px;padding:0 2px">'+esc(op.t)+'</span> ';}
+  }
+  return {orig:oH||'<em style="color:#aaa">No text</em>',rev:rH||'<em style="color:#aaa">No text</em>',unified:uH||'<em style="color:#aaa">No text</em>'};
+}
+
 // ── OBS CHANGE MANAGEMENT — Phase 1: Proposal Submission ─────────────────────
 // Auditors/supervisors propose amendments to standard obs/rec bank text.
 // Proposals stored per-auditor in cloud: sessions-dev/_system/obs_proposals_{slug}.json
@@ -32338,6 +32388,219 @@ function _ocSubmitAddToBank(obsId){
       flash('brains-flash','Proposal saved locally. Will sync to cloud when cloud is available.','info');
     }
   });
+}
+
+// ── OBS Change Management — Phase 2: Supervisor Review Panel ─────────────────
+
+var _ocSupDecisions = {}; // in-memory decisions keyed by proposal id
+
+function _ocToggleProposalsPanel(){
+  var body=document.getElementById('_oc_panel_body');
+  var arrow=document.getElementById('_oc_panel_arrow');
+  if(!body||!arrow) return;
+  var open=body.style.display!=='none';
+  body.style.display=open?'none':'block';
+  arrow.textContent=open?'▶':'▼';
+}
+
+function _ocToggleProposalCard(id){
+  var el=document.getElementById('_oc_card_'+id);
+  var arrow=document.getElementById('_oc_card_arr_'+id);
+  if(!el||!arrow) return;
+  var open=el.style.display!=='none';
+  el.style.display=open?'none':'block';
+  arrow.textContent=open?'▶ Show':'▼ Hide';
+}
+
+function _ocSupSelectDecision(proposalId, decision){
+  _ocSupDecisions[proposalId]=_ocSupDecisions[proposalId]||{};
+  _ocSupDecisions[proposalId].decision=decision;
+  // Update button styles
+  var btns=['recommend','not_recommend','approve','reject'];
+  for(var bi=0;bi<btns.length;bi++){
+    var btn=document.getElementById('_oc_dec_'+btns[bi]+'_'+proposalId);
+    if(!btn) continue;
+    var active=(btns[bi]===decision);
+    if(btns[bi]==='recommend'||btns[bi]==='approve'){
+      btn.style.background=active?'#1a6030':'#f4f4f4';
+      btn.style.color=active?'#fff':'#1a6030';
+      btn.style.borderColor=active?'#1a6030':'#90c0a0';
+    } else {
+      btn.style.background=active?'#c0392b':'#f4f4f4';
+      btn.style.color=active?'#fff':'#c0392b';
+      btn.style.borderColor=active?'#c0392b':'#e09090';
+    }
+  }
+  // Show save button
+  var saveBtn=document.getElementById('_oc_save_'+proposalId);
+  if(saveBtn) saveBtn.style.display='inline-block';
+  // Show comment box
+  var cmtRow=document.getElementById('_oc_cmt_row_'+proposalId);
+  if(cmtRow) cmtRow.style.display='block';
+}
+
+function _ocSupSaveDecision(proposalId, auditorSlug){
+  var dec=(_ocSupDecisions[proposalId]||{}).decision;
+  if(!dec){ alert('Please select a decision first.'); return; }
+  var cmtEl=document.getElementById('_oc_cmt_'+proposalId);
+  var comment=cmtEl?cmtEl.value:'';
+  var saveBtn=document.getElementById('_oc_save_'+proposalId);
+  if(saveBtn){ saveBtn.disabled=true; saveBtn.textContent='Saving...'; }
+
+  var cfg=_csGetCfg();
+  var userObj=_ocCurrentUser();
+  var now=new Date().toISOString();
+  var path=_SESSIONS_ROOT+'/_system/obs_proposals_'+auditorSlug+'.json';
+  var base=_csRepoBase(cfg);
+  var hdrs=_csHdrs(cfg);
+
+  // Map decision to status
+  var statusMap={recommend:'ro_recommended',not_recommend:'ro_not_recommended',approve:'ho_approved',reject:'ho_rejected'};
+  var newStatus=statusMap[dec]||dec;
+
+  fetch(base+'/contents/'+path,{headers:hdrs})
+  .then(function(r){ return r.status===404?null:r.json(); })
+  .then(function(existing){
+    var prev=[]; var sha=null;
+    if(existing&&existing.content){ try{ prev=JSON.parse(_csB64Dec(existing.content.replace(/\s/g,''))); }catch(e){} sha=existing.sha||null; }
+    for(var i=0;i<prev.length;i++){
+      if(prev[i].id===proposalId){
+        prev[i].status=newStatus;
+        prev[i].audit_trail=prev[i].audit_trail||[];
+        prev[i].audit_trail.push({action:dec,by:userObj.name||_csAuditorSlug(cfg),role:userObj.role||'supervisor',at:now,note:comment});
+        break;
+      }
+    }
+    var body={message:'[BRAINS-OC] supervisor decision: '+dec+' on '+proposalId,content:_csB64Enc(JSON.stringify(prev,null,2))};
+    if(sha) body.sha=sha;
+    return fetch(base+'/contents/'+path,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .then(function(r){
+    if(r&&r.ok){
+      // Update card UI to show decision saved
+      var card=document.getElementById('_oc_card_wrap_'+proposalId);
+      if(card){
+        var label={'recommend':'Recommended ✓','not_recommend':'Not Recommended','approve':'Approved ✓','reject':'Rejected'};
+        var col={'recommend':'#1a6030','not_recommend':'#c0392b','approve':'#1a6030','reject':'#c0392b'};
+        card.style.borderColor=col[dec]||'#888';
+        var statusEl=document.getElementById('_oc_status_'+proposalId);
+        if(statusEl){ statusEl.textContent=label[dec]||dec; statusEl.style.color=col[dec]||'#888'; statusEl.style.display='inline'; }
+      }
+      if(saveBtn){ saveBtn.textContent='✓ Saved'; saveBtn.style.background='#1a6030'; }
+    } else {
+      if(saveBtn){ saveBtn.disabled=false; saveBtn.textContent='Save Decision'; }
+      alert('Could not save decision to cloud. Please check your connection.');
+    }
+  })
+  .catch(function(){
+    if(saveBtn){ saveBtn.disabled=false; saveBtn.textContent='Save Decision'; }
+    alert('Error saving decision. Please try again.');
+  });
+}
+
+function _ocRenderProposalsPanelHtml(proposals, role, auditorSlug){
+  if(!proposals||!proposals.length) return '';
+  var isRO=_isROSup(role);
+  var isHO=(role==='ho_supervisor'||role==='supervisor');
+  if(!isRO&&!isHO) return ''; // only supervisors see this panel
+
+  var h='';
+  h+='<div style="margin-bottom:16px;border:2px solid #c8a040;border-radius:6px;overflow:hidden">';
+  // Panel header
+  h+='<div onclick="_ocToggleProposalsPanel()" style="display:flex;align-items:center;justify-content:space-between;background:#fffbe6;padding:10px 14px;cursor:pointer;user-select:none">';
+  h+='<div style="display:flex;align-items:center;gap:8px">';
+  h+='<span style="font-size:14px">&#9873;</span>';
+  h+='<span style="font-size:12.5px;font-weight:700;color:#7a5000">Proposed Data Bank Amendments</span>';
+  h+='<span style="background:#c8a040;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700">'+proposals.length+'</span>';
+  h+='</div>';
+  h+='<span id="_oc_panel_arrow" style="font-size:11px;color:#8a6000">&#9660;</span>';
+  h+='</div>';
+  h+='<div id="_oc_panel_body" style="padding:12px 14px;background:#fff">';
+  h+='<div style="font-size:11px;color:#666;margin-bottom:10px;padding:6px 10px;background:#f8f8f0;border-left:3px solid #c8a040;border-radius:0 4px 4px 0">';
+  if(isRO) h+='As RO Supervisor, you can <strong>Recommend</strong> or <strong>Not Recommend</strong> each proposal. HO Supervisor will give final approval.';
+  if(isHO) h+='As HO Supervisor, your decision is <strong>final</strong>. Approving a proposal will update the standard Observation Data Bank.';
+  h+='</div>';
+
+  for(var pi=0;pi<proposals.length;pi++){
+    var p=proposals[pi];
+    var pid=p.id;
+    var safeId=pid.replace(/[^a-zA-Z0-9]/g,'_');
+    var isAdd=(p.action==='add');
+
+    h+='<div id="_oc_card_wrap_'+safeId+'" style="border:1px solid #dde2ea;border-radius:5px;margin-bottom:10px;overflow:hidden">';
+    // Card header
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#fafbfc;border-bottom:1px solid #eee">';
+    h+='<div style="flex:1">';
+    h+='<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:8px;'+(isAdd?'background:#edfaf2;color:#1a6040;border:1px solid #80d0a0':'background:#fffbe6;color:#8a6000;border:1px solid #c8a040')+'">'+(isAdd?'&#10010; New to Bank':'&#9873; Amendment')+'</span>';
+    h+=' <span style="font-size:12.5px;font-weight:700;color:#1a3a5c;margin-left:4px">'+esc(p.obs_title)+'</span>';
+    h+='</div>';
+    h+='<div style="display:flex;align-items:center;gap:8px">';
+    h+='<span id="_oc_status_'+safeId+'" style="display:none;font-size:11px;font-weight:700"></span>';
+    h+='<button onclick="_ocToggleProposalCard(\''+safeId+'\')" style="font-size:10px;padding:2px 8px;border:1px solid #bbb;background:#f5f5f5;border-radius:4px;cursor:pointer;font-family:inherit"><span id="_oc_card_arr_'+safeId+'">&#9660; Hide</span></button>';
+    h+='</div>';
+    h+='</div>';
+
+    // Card body
+    h+='<div id="_oc_card_'+safeId+'" style="padding:10px 12px">';
+
+    // Proposer info
+    h+='<div style="font-size:10.5px;color:#888;margin-bottom:8px">Proposed by: <strong>'+esc(p.proposed_by_name||p.proposed_by)+'</strong> ('+esc(p.proposed_by_role||'')+') &nbsp;·&nbsp; Branch: <strong>'+esc(p.branch_name||p.branch_code||'')+'</strong> &nbsp;·&nbsp; '+esc(p.proposed_at?p.proposed_at.substring(0,10):'')+'</div>';
+
+    // Category
+    if(p.obs_category) h+='<div style="font-size:10.5px;color:#666;margin-bottom:8px">Category: <strong>'+esc(p.obs_category)+'</strong></div>';
+
+    if(isAdd){
+      // For add-to-bank: show proposed obs and rec
+      h+='<div style="margin-bottom:8px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a3a5c;margin-bottom:3px">Proposed Observation</div>';
+      h+='<div style="background:#f4f6f9;border:1px solid #dde2ea;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap">'+esc(p.proposed_obs||'')+'</div></div>';
+      h+='<div style="margin-bottom:8px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a3a5c;margin-bottom:3px">Proposed Recommendation</div>';
+      h+='<div style="background:#f4f6f9;border:1px solid #dde2ea;border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap">'+esc(p.proposed_rec||'')+'</div></div>';
+      if(p.suggested_keywords&&p.suggested_keywords.length){
+        h+='<div style="font-size:10.5px;color:#666;margin-bottom:8px">Suggested keywords: '+esc(p.suggested_keywords.join(', '))+'</div>';
+      }
+    } else {
+      // For amend: show word-level diff for changed fields
+      if(p.proposed_obs){
+        var diffObs=_rvDiffHtml(p.current_obs||'',p.proposed_obs||'');
+        h+='<div style="margin-bottom:10px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a3a5c;margin-bottom:4px">Observation — What Changed</div>';
+        h+='<div style="font-size:11.5px;line-height:1.65;padding:8px 10px;background:#f8f8f8;border:1px solid #dde2ea;border-radius:4px">'+diffObs.unified+'</div></div>';
+      }
+      if(p.proposed_rec){
+        var diffRec=_rvDiffHtml(p.current_rec||'',p.proposed_rec||'');
+        h+='<div style="margin-bottom:10px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a3a5c;margin-bottom:4px">Recommendation — What Changed</div>';
+        h+='<div style="font-size:11.5px;line-height:1.65;padding:8px 10px;background:#f8f8f8;border:1px solid #dde2ea;border-radius:4px">'+diffRec.unified+'</div></div>';
+      }
+    }
+
+    // Reason
+    h+='<div style="margin-bottom:10px;padding:6px 10px;background:#fffbe6;border-left:3px solid #c8a040;border-radius:0 4px 4px 0;font-size:11.5px;color:#5a4000"><strong>Reason:</strong> '+esc(p.reason||'')+'</div>';
+
+    // Decision buttons
+    h+='<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">';
+    if(isRO){
+      h+='<button id="_oc_dec_recommend_'+safeId+'" onclick="_ocSupSelectDecision(\''+safeId+'\',\'recommend\')" style="padding:5px 14px;font-size:11.5px;font-weight:700;border-radius:5px;border:1px solid #90c0a0;background:#f4f4f4;color:#1a6030;cursor:pointer;font-family:inherit">&#128077; Recommend</button>';
+      h+='<button id="_oc_dec_not_recommend_'+safeId+'" onclick="_ocSupSelectDecision(\''+safeId+'\',\'not_recommend\')" style="padding:5px 14px;font-size:11.5px;font-weight:700;border-radius:5px;border:1px solid #e09090;background:#f4f4f4;color:#c0392b;cursor:pointer;font-family:inherit">&#128078; Not Recommend</button>';
+    }
+    if(isHO){
+      h+='<button id="_oc_dec_approve_'+safeId+'" onclick="_ocSupSelectDecision(\''+safeId+'\',\'approve\')" style="padding:5px 14px;font-size:11.5px;font-weight:700;border-radius:5px;border:1px solid #90c0a0;background:#f4f4f4;color:#1a6030;cursor:pointer;font-family:inherit">&#10003; Approve</button>';
+      h+='<button id="_oc_dec_reject_'+safeId+'" onclick="_ocSupSelectDecision(\''+safeId+'\',\'reject\')" style="padding:5px 14px;font-size:11.5px;font-weight:700;border-radius:5px;border:1px solid #e09090;background:#f4f4f4;color:#c0392b;cursor:pointer;font-family:inherit">&#10007; Reject</button>';
+    }
+    h+='<button id="_oc_save_'+safeId+'" onclick="_ocSupSaveDecision(\''+safeId+'\',\''+esc(auditorSlug)+'\')" style="display:none;padding:5px 14px;font-size:11.5px;font-weight:700;border-radius:5px;border:none;background:#1a3a5c;color:#fff;cursor:pointer;font-family:inherit">Save Decision</button>';
+    h+='</div>';
+
+    // Comment row
+    h+='<div id="_oc_cmt_row_'+safeId+'" style="display:none;margin-top:4px">';
+    h+='<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a3a5c;margin-bottom:3px">Comment (optional)</div>';
+    h+='<textarea id="_oc_cmt_'+safeId+'" style="width:100%;box-sizing:border-box;min-height:50px;padding:7px 10px;font-size:12px;border:1px solid #aec8e8;border-radius:4px;font-family:inherit;resize:vertical" placeholder="Add any notes or instructions for the proposer..."></textarea>';
+    h+='</div>';
+
+    h+='</div>'; // card body
+    h+='</div>'; // card wrap
+  }
+
+  h+='</div>'; // panel body
+  h+='</div>'; // panel wrap
+  return h;
 }
 
 // ── End OBS Change Management ─────────────────────────────────────────────────
