@@ -1525,6 +1525,8 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <button class="tb-dd-item rpt-btn" onclick="showWordToReportModal();tbDDClose()" data-tip="Convert a Word document audit report into the BRAINS format"><span class="di">&#128196;</span> Word &#8594; Report</button>
         <button class="tb-dd-item locked" id="cmp-btn"  onclick="showCompareModal();tbDDClose()" data-tip="Compare two report versions side by side (coming soon)"><span class="di">&#128274;</span> Compare Report</button>
         <button class="tb-dd-item locked" id="demo-btn" onclick="showDemoAuth();tbDDClose()" data-tip="Run the app with sample data for training and demonstration purposes"><span class="di">&#128274;</span> Demo Mode</button>
+        <div class="tb-dd-sep"></div>
+        <button class="tb-dd-item rpt-btn" id="cl-show-btn" onclick="_clShowPanel();tbDDClose()" data-tip="View all changes made in this session — obs selected, text edits, sensitivity, type changes"><span class="di">&#128203;</span> Session Change Log</button>
 
       </div>
     </div>
@@ -2497,6 +2499,165 @@ function _clLogObsEdit(obsId, field, newVal){
   if(newVal !== stored) return; // stored is already updated by oninput; just check value is non-trivially different from bank
   if(newVal === bankVal) return; // text matches bank — not an edit
   _clLog('obs_text_edited', {obsId:obsId, title:_clObsTitle(obsId), field:field});
+}
+
+// ── Session Change Log — UI panel ──────────────────────────────────────────
+var _clFilterAction = '';
+
+function _clShowPanel(){
+  var ex=document.getElementById('_clPanelOverlay');
+  if(ex) ex.parentNode.removeChild(ex);
+  var el=document.createElement('div');
+  el.id='_clPanelOverlay';
+  el.style.cssText='position:fixed;inset:0;background:rgba(10,20,35,.72);z-index:9780;display:flex;align-items:center;justify-content:center;font-family:Inter,Arial,sans-serif';
+  el.onclick=function(e){ if(e.target===el){ el.parentNode.removeChild(el); } };
+  el.innerHTML=''
+    +'<div style="background:#fff;border-radius:10px;width:min(820px,97vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 12px 48px rgba(0,0,0,.45);overflow:hidden">'
+    +'<div style="background:#1a3a5c;color:#fff;padding:14px 18px;display:flex;align-items:center;gap:10px;flex-shrink:0">'
+    +'<span style="font-size:18px">&#128203;</span>'
+    +'<div style="flex:1"><div style="font-size:14px;font-weight:700">Session Change Log</div>'
+    +'<div style="font-size:11px;opacity:.7;margin-top:1px">All data-level changes made in this session</div></div>'
+    +'<button onclick="document.getElementById(\'_clPanelOverlay\').remove()" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:5px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#x2715;</button>'
+    +'</div>'
+    +'<div style="padding:10px 16px;border-bottom:1px solid #e0e6ef;background:#f5f8fc;flex-shrink:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +'<span style="font-size:11.5px;color:#555;font-weight:600">Filter:</span>'
+    +'<select id="_clFilterSel" onchange="_clFilterAction=this.value;_clRenderTable()" style="font-size:11.5px;border:1px solid #cdd4de;border-radius:4px;padding:3px 7px;background:#fff;color:#222;cursor:pointer;font-family:Inter,sans-serif">'
+    +'<option value="">All Actions</option>'
+    +'<option value="obs_selected">Obs Selected</option>'
+    +'<option value="obs_deselected">Obs Deselected</option>'
+    +'<option value="obs_text_edited">Text Edited</option>'
+    +'<option value="obs_type_changed">Type Changed</option>'
+    +'<option value="sensitivity_changed">Sensitivity Changed</option>'
+    +'<option value="custom_obs_added">Custom Obs Added</option>'
+    +'</select>'
+    +'<span id="_clCountLbl" style="font-size:11px;color:#888;margin-left:4px"></span>'
+    +'<div style="flex:1"></div>'
+    +'<button onclick="_clExportCsv()" style="padding:5px 13px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#11015; Export CSV</button>'
+    +'</div>'
+    +'<div id="_clTableWrap" style="flex:1;overflow-y:auto;padding:0">'
+    +'</div>'
+    +'<div style="padding:10px 16px;border-top:1px solid #e0e6ef;background:#f8fafc;flex-shrink:0;text-align:right">'
+    +'<button onclick="document.getElementById(\'_clPanelOverlay\').remove()" style="padding:7px 20px;background:#ccc;color:#333;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Close</button>'
+    +'</div>'
+    +'</div>';
+  document.body.appendChild(el);
+  _clFilterAction='';
+  var sel=document.getElementById('_clFilterSel');
+  if(sel) sel.value='';
+  _clRenderTable();
+}
+
+function _clActionLabel(a){
+  var map={
+    obs_selected:'Selected',obs_deselected:'Deselected',
+    obs_text_edited:'Text Edited',obs_type_changed:'Type Changed',
+    sensitivity_changed:'Sensitivity',custom_obs_added:'Custom Added'
+  };
+  return map[a]||a;
+}
+
+function _clActionColor(a){
+  if(a==='obs_selected') return '#27ae60';
+  if(a==='obs_deselected') return '#e74c3c';
+  if(a==='obs_text_edited') return '#2980b9';
+  if(a==='obs_type_changed') return '#8e44ad';
+  if(a==='sensitivity_changed') return '#e67e22';
+  if(a==='custom_obs_added') return '#16a085';
+  return '#555';
+}
+
+function _clEntryDetail(e){
+  if(e.action==='obs_type_changed') return (e.from||'?')+' &rarr; '+(e.to||'?');
+  if(e.action==='sensitivity_changed') return (e.from||'(none)')+' &rarr; '+(e.to||'(none)');
+  if(e.action==='obs_text_edited') return 'Field: '+(e.field||'');
+  if(e.action==='custom_obs_added') return 'Type: '+(e.type||'New');
+  return '';
+}
+
+function _clFmtTs(ts){
+  if(!ts) return '';
+  try{
+    var d=new Date(ts);
+    var pad=function(n){ return n<10?'0'+n:String(n); };
+    return pad(d.getDate())+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+'-'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  }catch(x){ return ts; }
+}
+
+function _clRenderTable(){
+  var wrap=document.getElementById('_clTableWrap');
+  if(!wrap) return;
+  var log=_changeLog.slice().reverse(); // most recent first
+  var f=_clFilterAction;
+  if(f) log=log.filter(function(e){ return e.action===f; });
+  var lbl=document.getElementById('_clCountLbl');
+  if(lbl) lbl.textContent=log.length+' entr'+(log.length===1?'y':'ies')+(f?' (filtered)':'');
+  if(!log.length){
+    wrap.innerHTML='<div style="text-align:center;padding:36px;color:#aaa;font-size:13px">'+(f?'No entries for this filter.':'No changes logged yet in this session.')+'</div>';
+    return;
+  }
+  var rows='';
+  for(var i=0;i<log.length;i++){
+    var e=log[i];
+    var bg=i%2===0?'#fff':'#f7f9fc';
+    var col=_clActionColor(e.action);
+    var detail=_clEntryDetail(e);
+    var title=e.title||'';
+    if(title.length>60) title=title.substring(0,58)+'..';
+    rows+='<tr style="background:'+bg+';border-bottom:1px solid #eef1f6">'
+      +'<td style="padding:7px 10px;font-size:11px;color:#666;white-space:nowrap">'+_clFmtTs(e.ts)+'</td>'
+      +'<td style="padding:7px 10px;font-size:11.5px;color:#333;font-weight:600">'+esc(e.user||'')+'</td>'
+      +'<td style="padding:7px 10px;font-size:11px;color:#777">'+esc(_clRoleLabel(e.role||''))+'</td>'
+      +'<td style="padding:7px 10px"><span style="font-size:11px;font-weight:700;color:#fff;background:'+col+';border-radius:10px;padding:2px 8px;white-space:nowrap">'+_clActionLabel(e.action)+'</span></td>'
+      +'<td style="padding:7px 10px;font-size:11.5px;color:#222">'+esc(title)+'</td>'
+      +'<td style="padding:7px 10px;font-size:11px;color:#555">'+detail+'</td>'
+      +'</tr>';
+  }
+  wrap.innerHTML='<table style="width:100%;border-collapse:collapse">'
+    +'<thead><tr style="background:#1a3a5c;color:#fff;position:sticky;top:0;z-index:1">'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left;white-space:nowrap">Time</th>'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left">User</th>'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left">Role</th>'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left">Action</th>'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left">Observation</th>'
+    +'<th style="padding:8px 10px;font-size:11px;text-align:left">Detail</th>'
+    +'</tr></thead>'
+    +'<tbody>'+rows+'</tbody>'
+    +'</table>';
+}
+
+function _clRoleLabel(r){
+  var map={administrator:'Admin',auditor:'Auditor',
+    ho_supervisor:'HO Sup',roc_supervisor:'ROC Sup',
+    ros_supervisor:'ROS Sup',ron_supervisor:'RON Sup',
+    ro_supervisor:'RO Sup',viewer:'Viewer'};
+  return map[r]||r;
+}
+
+function _clExportCsv(){
+  var log=_changeLog.slice().reverse();
+  var f=_clFilterAction;
+  if(f) log=log.filter(function(e){ return e.action===f; });
+  var rows=[['Time','User','Role','Action','Observation ID','Observation Title','Detail']];
+  for(var i=0;i<log.length;i++){
+    var e=log[i];
+    rows.push([
+      _clFmtTs(e.ts),
+      e.user||'',
+      _clRoleLabel(e.role||''),
+      _clActionLabel(e.action),
+      e.obsId||'',
+      e.title||'',
+      _clEntryDetail(e).replace(/&rarr;/g,'->').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
+    ]);
+  }
+  var csv=rows.map(function(r){
+    return r.map(function(c){ return '"'+String(c).replace(/"/g,'""')+'"'; }).join(',');
+  }).join('\r\n');
+  var blob=new Blob([csv],{type:'text/csv'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='BRAINS_ChangeLog_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();
 }
 
 // ============================================================
