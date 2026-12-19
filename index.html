@@ -10358,6 +10358,7 @@ function downloadSoftCopy(){
   var blob=new Blob([softHtml],{type:'text/html'});
   saveFileAs(blob, fname);
   toast('Soft copy downloaded.');
+  _actLog('report_gen','Auditee Copy generated | File: '+fname);
 }
 
 // ============================================================
@@ -14892,6 +14893,7 @@ function saveAsFinal(fmt){
     setTimeout(function(){ saveFileAs(new Blob([JSON.stringify(sessAll,null,2)],{type:'application/json'}), pf.fname.replace(/\.html?$/i,'_session.json')); }, 1200);
 
     toast('3 files saved: HTML, Word, and Session. For PDF — use the PDF option separately.');
+    _actLog('report_gen','Format: All (HTML+Word+JSON) | File: '+pf.fname);
     lockBrInfo();
     _issueMarkAndSave();
     return;
@@ -14903,6 +14905,7 @@ function saveAsFinal(fmt){
     var blob=new Blob([pf.html],{type:'text/html'});
     saveFileAs(blob, pf.fname);
     toast('Saved as HTML: '+pf.fname);
+    _actLog('report_gen','Format: HTML | File: '+pf.fname);
     lockBrInfo();
     _issueMarkAndSave();
 
@@ -14924,6 +14927,7 @@ function saveAsFinal(fmt){
     var wname=pf.fname.replace(/\.html?$/i,'.doc');
     saveFileAs(wblob, wname);
     toast('Saved as Word: '+wname);
+    _actLog('report_gen','Format: Word | File: '+wname);
     lockBrInfo();
     _issueMarkAndSave();
 
@@ -14931,6 +14935,7 @@ function saveAsFinal(fmt){
     var H3=getHdrVals();
     _openPdfWindow(pf.html, 'Audit Report'+(H3.brcode?' – '+H3.brcode:'')+(H3.brname?' '+H3.brname:''));
     toast('Report opened — use Print → Save as PDF');
+    _actLog('report_gen','Format: PDF (browser print) | File: '+pf.fname);
     lockBrInfo();
     _issueMarkAndSave();
 
@@ -30357,6 +30362,7 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       var viewer=document.getElementById('_supViewer');
       if(viewer) viewer.remove();
       toast(decision==='approved'?'Report Approved ✓ — Review Trail Saved':(isUpdate?'Review updated ✓':'Review submitted ✓'));
+      _actLog('sup_decision','Decision: '+decision.replace(/_/g,' ')+' | Branch: '+(reviewData.branchDisplay||reviewKey));
       // Immediately update local cache so dashboard shows new status without waiting for GitHub API
       if(_supSessionCache&&_supSessionCache.reviews){
         _supSessionCache.reviews[reviewKey]=reviewData;
@@ -30590,6 +30596,7 @@ function _adminDeleteUser(idx){
       if(saveErr){ toast('Delete failed: '+saveErr); return; }
       _adminRefreshUsers();
       toast('User deleted: '+name);
+      _actLog('user_mgmt','Deleted user: '+name);
     });
   });
 }
@@ -30677,6 +30684,7 @@ function _adminSaveUserForm(editIdx){
       document.getElementById('_adminUserFormModal').remove();
       _adminRefreshUsers();
       toast((isEdit?'User updated':'User added')+': '+name);
+      _actLog('user_mgmt',(isEdit?'Updated':'Added')+' user: '+name+' ('+role+')');
     });
   });
 }
@@ -31310,11 +31318,13 @@ function _adminBranchSaveForm(){
     for(var i=0;i<list.length;i++){ if(list[i].code===code){ alert('Branch code "'+code+'" already exists.'); return; } }
     list.push(rec);
   }
+  var _brAction=(_adminBranchEditIdx>=0?'Updated':'Added');
   _adminBranchEditIdx=-1;
   BSS_BRANCHES=list;
   _branchDbSet(list);
   initBranchDataLists();
   _adminBranchPaint();
+  _actLog('branch_mgmt',_brAction+' branch: '+code+' — '+name);
 }
 
 function _adminBranchDelete(idx){
@@ -31326,6 +31336,7 @@ function _adminBranchDelete(idx){
   _branchDbSet(list);
   initBranchDataLists();
   _adminBranchPaint();
+  _actLog('branch_mgmt','Deleted branch: '+(b.code||'')+' — '+(b.name||''));
 }
 
 function _adminBranchLoadBuiltIn(){
@@ -32004,14 +32015,34 @@ function _adminRenderActLog(c){
   c.innerHTML='<div style="max-width:900px;margin:0 auto">'
     +'<h3 style="margin:0 0 4px;font-size:16px;color:#1a3a5c">Activity Log</h3>'
     +'<p style="margin:0 0 16px;font-size:12.5px;color:#666">Audit trail of key actions by all auditors. Logs are stored per-auditor in the cloud and merged here for review.</p>'
-    +'<div id="_alFilters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
-    +'<input id="_alFType" type="text" placeholder="Filter by event type..." style="padding:7px 10px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif;width:170px">'
-    +'<input id="_alFUser" type="text" placeholder="Filter by auditor..." style="padding:7px 10px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif;width:170px">'
-    +'<input id="_alFDate" type="date" style="padding:6px 8px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif">'
-    +'<button onclick="_alApplyFilter()" style="padding:7px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Filter</button>'
-    +'<button onclick="_alClearFilter()" style="padding:7px 14px;background:#eee;color:#333;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Clear</button>'
-    +'<button onclick="_alExportCsv()" style="padding:7px 14px;background:#27ae60;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#11015; Export CSV</button>'
-    +'<button onclick="_alLoadCloud()" style="padding:7px 14px;background:#e67e22;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9729; Load from Cloud</button>'
+    +'<div id="_alFilters" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
+    +'<select id="_alFType" onchange="_alApplyFilter()" style="padding:7px 10px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif;min-width:190px">'
+    +'<option value="">All Event Types</option>'
+    +'<option value="login">Login</option>'
+    +'<option value="branch_open">Branch Opened</option>'
+    +'<option value="branch_switch">Branch Switched</option>'
+    +'<option value="session_load">Session Loaded (Own)</option>'
+    +'<option value="partner_load">Partner Session Loaded</option>'
+    +'<option value="cloud_save">Saved to Cloud</option>'
+    +'<option value="merge">Co-work Merge</option>'
+    +'<option value="send_ro">Sent to RO Supervisor</option>'
+    +'<option value="send_ho">Sent to HO Supervisor</option>'
+    +'<option value="issuance">Official Issuance</option>'
+    +'<option value="sup_decision">Supervisor Decision</option>'
+    +'<option value="report_gen">Report Generated</option>'
+    +'<option value="user_mgmt">User Management</option>'
+    +'<option value="branch_mgmt">Branch Management</option>'
+    +'<option value="obs_proposal">Databank Proposal</option>'
+    +'<option value="bank_update">Databank Update</option>'
+    +'<option value="admin_action">Admin Action</option>'
+    +'<option value="sensitivity">Sensitivity Override</option>'
+    +'<option value="coso">COSO Change</option>'
+    +'</select>'
+    +'<input id="_alFUser" type="text" placeholder="Filter by auditor..." oninput="_alApplyFilter()" style="padding:7px 10px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif;width:160px">'
+    +'<input id="_alFDate" type="date" onchange="_alApplyFilter()" style="padding:6px 8px;border:1px solid #ccc;border-radius:5px;font-size:12px;font-family:Inter,sans-serif">'
+    +'<button onclick="_alClearFilter()" style="padding:7px 12px;background:#eee;color:#333;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Clear</button>'
+    +'<button onclick="_alExportCsv()" style="padding:7px 12px;background:#27ae60;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#11015; Export CSV</button>'
+    +'<button onclick="_alLoadCloud()" style="padding:7px 12px;background:#e67e22;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9729; Load from Cloud</button>'
     +'</div>'
     +'<div id="_alStatus" style="font-size:12px;color:#888;margin-bottom:8px"></div>'
     +'<div id="_alBody" style="overflow:auto;max-height:460px;border:1px solid #dde2ea;border-radius:6px"></div>'
@@ -32040,8 +32071,8 @@ function _alRender(overrideData){
     if(st) st.textContent='Showing 0 entries';
     return;
   }
-  var ACT_LABELS={login:'Login',branch_open:'Branch Opened',branch_switch:'Branch Switched',session_load:'Session Loaded',partner_load:'Partner Session Loaded',cloud_save:'Saved to Cloud',merge:'Co-work Merge',send_ro:'Sent to RO Supervisor',send_ho:'Sent to HO Supervisor',issuance:'Official Issuance',admin_action:'Admin Action',sensitivity:'Sensitivity Override',coso:'COSO Change'};
-  var ACT_COLORS={login:'#27ae60',branch_open:'#1a3a5c',branch_switch:'#8e44ad',session_load:'#2980b9',partner_load:'#e67e22',cloud_save:'#16a085',merge:'#d35400',send_ro:'#c0392b',send_ho:'#c0392b',issuance:'#8e44ad',admin_action:'#7f8c8d',sensitivity:'#f39c12',coso:'#e74c3c'};
+  var ACT_LABELS=_ACT_LABELS;
+  var ACT_COLORS=_ACT_COLORS;
   var h='<table style="width:100%;border-collapse:collapse;font-size:12px;font-family:Inter,Arial,sans-serif">'
     +'<thead><tr style="background:#1a3a5c;color:#fff;position:sticky;top:0">'
     +'<th style="padding:9px 12px;text-align:left;font-weight:600;white-space:nowrap">Date &amp; Time</th>'
@@ -32081,7 +32112,7 @@ function _alApplyFilter(){
   var out=[];
   for(var i=0;i<data.length;i++){
     var ev=data[i];
-    if(fType && (ev.type||'').toLowerCase().indexOf(fType.toLowerCase())<0) continue;
+    if(fType && (ev.type||'')!==fType) continue;
     if(fUser && (ev.auditor||ev.user||'').toLowerCase().indexOf(fUser.toLowerCase())<0) continue;
     if(fDate){
       var d=ev.ts?new Date(ev.ts).toISOString().slice(0,10):'';
@@ -32096,13 +32127,13 @@ function _alClearFilter(){
   var ft=document.getElementById('_alFType'); if(ft) ft.value='';
   var fu=document.getElementById('_alFUser'); if(fu) fu.value='';
   var fd=document.getElementById('_alFDate'); if(fd) fd.value='';
-  _alRender(null);
+  _alRender(null); // clear means show all
 }
 
 function _alExportCsv(){
   var data=_alGetMerged();
   if(!data.length){ alert('No data to export.'); return; }
-  var ACT_LABELS={login:'Login',branch_open:'Branch Opened',branch_switch:'Branch Switched',session_load:'Session Loaded',partner_load:'Partner Session Loaded',cloud_save:'Saved to Cloud',merge:'Co-work Merge',send_ro:'Sent to RO Supervisor',send_ho:'Sent to HO Supervisor',issuance:'Official Issuance',admin_action:'Admin Action',sensitivity:'Sensitivity Override',coso:'COSO Change'};
+  var ACT_LABELS=_ACT_LABELS;
   var rows=[['Date/Time','Auditor','Event','Branch','Detail']];
   for(var i=0;i<data.length;i++){
     var ev=data[i];
@@ -32179,13 +32210,21 @@ var _ACT_LABELS = {
   issuance:       'Official Issuance',
   admin_action:   'Admin Action',
   sensitivity:    'Sensitivity Override',
-  coso:           'COSO Change'
+  coso:           'COSO Change',
+  sup_decision:   'Supervisor Decision',
+  report_gen:     'Report Generated',
+  user_mgmt:      'User Management',
+  branch_mgmt:    'Branch Management',
+  obs_proposal:   'Databank Proposal',
+  bank_update:    'Databank Update'
 };
 var _ACT_COLORS = {
   login:'#27ae60', branch_open:'#1a3a5c', branch_switch:'#2980b9',
   session_load:'#2980b9', partner_load:'#e67e22', cloud_save:'#27ae60',
   merge:'#8e44ad', send_ro:'#c0392b', send_ho:'#c0392b',
-  issuance:'#c0392b', admin_action:'#555', sensitivity:'#e67e22', coso:'#8e44ad'
+  issuance:'#c0392b', admin_action:'#555', sensitivity:'#e67e22', coso:'#8e44ad',
+  sup_decision:'#1a7a4a', report_gen:'#16a085', user_mgmt:'#2471a3',
+  branch_mgmt:'#1a5276', obs_proposal:'#884ea0', bank_update:'#b7950b'
 };
 
 function _actCurrentUser(){
@@ -32421,6 +32460,7 @@ function _ocSubmitProposal(obsId){
     } else {
       flash('brains-flash','Amendment proposal saved locally. Will sync to cloud when cloud is available.','info');
     }
+    _actLog('obs_proposal','Amendment proposal for obs: '+obsId);
   });
 }
 
@@ -32583,6 +32623,7 @@ function _ocSubmitAddToBank(obsId){
     } else {
       flash('brains-flash','Proposal saved locally. Will sync to cloud when cloud is available.','info');
     }
+    _actLog('obs_proposal','Add-to-bank proposal: "'+title.trim().substring(0,60)+'"');
   });
 }
 
@@ -32885,6 +32926,7 @@ function _ocWriteBankDelta(proposalId, cfg, base, hdrs, auditorSlug){
           bankNote.innerHTML='&#10003; Observation Data Bank updated. Auditors will be notified on next session load.';
           card.appendChild(bankNote);
         }
+        _actLog('bank_update',delta.action+': '+(delta.obs_title||delta.obs_id||proposalId));
       }
     })
     .catch(function(){});
