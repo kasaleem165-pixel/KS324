@@ -999,14 +999,12 @@ function _applyRoleUI(){
     // Restore ALL tabs/buttons that a previous auditor/supervisor session may have hidden
     var _rst=['ra-stab-23','ra-stab-cx','ra-method-btn',
       'dd-admin','dd-tools','dd-build','dd-dist',
-      'rev-issue','rev-send-ho','rev-load-ho','rv-ho-import-btn',
-      'dist-refer-ho','dist-load-ho',
+      'rev-issue','dist-refer-ho','dist-load-ho',
       'admin-pending-btn','admin-amend-btn',
-      'rv-import-ro-json','rv-export-ro-json','rv-json-sep',
       'rev-gen-final-btn',
       'rev-custobs-btn','rev-sep-custobs',
       'file-new','file-close','file-sep','file-clear',
-      'rev-send-ro','rev-load-ro','rev-sep-1','rev-sep-2'];
+      'rev-send-ro','rev-load-ro'];
     for(var _ri=0;_ri<_rst.length;_ri++){
       var _rel=document.getElementById(_rst[_ri]); if(_rel) _rel.style.display='';
     }
@@ -1053,22 +1051,15 @@ function _applyRoleUI(){
   var s1b=document.getElementById('ra-stab-1'); if(s1b) s1b.style.borderRadius='4px 4px 0 0';
 
   if(isRO){
-    // RO sees: Load Report, Save/Versions, Load RO Supervisor Review, Send to HO
-    // RO hides: Issue Report, sep1, Load HO Review, sep2
-    // RO shows: JSON import/export for JSON-based review workflow
-    ['rev-send-ro','rev-load-ro','rev-sep-2','rev-issue','rv-ho-import-btn'].forEach(hide);
-    var rvImpBtn=document.getElementById('rv-import-ro-json');
-    if(rvImpBtn){ rvImpBtn.style.display=''; rvImpBtn.innerHTML='<span class="di">&#128229;</span> Import Auditor JSON for Review'; rvImpBtn.onclick=function(){ document.getElementById('rv-json-inp').click(); }; }
-    var rvExpBtn=document.getElementById('rv-export-ro-json');
-    if(rvExpBtn){ rvExpBtn.style.display=''; rvExpBtn.innerHTML='<span class="di">&#128228;</span> Export RO-Reviewed JSON'; rvExpBtn.setAttribute('data-tip','Export this session with your review decisions for the auditor or for final issuance'); rvExpBtn.onclick=function(){ tbDDClose(); _rvRoExportMenu(); }; }
-    var rvSep=document.getElementById('rv-json-sep'); if(rvSep) rvSep.style.display='';
+    // RO sees: Send to RO Supervisor, Load RO Supervisor Review, Generate Final Issuance Report
+    // RO hides: Issue Report
+    ['rev-issue'].forEach(hide);
     // RO shows: Generate Final Issuance Report
     var genFinalBtn=document.getElementById('rev-gen-final-btn'); if(genFinalBtn) genFinalBtn.style.display='';
   } else {
     // HO sees: Import RO JSON for HO Review + Issue Report only
     // HO hides: Send to RO, Load RO Review, sep1, Export JSON for HO, Import HO Response, sep2, RO JSON export/import
-    ['rev-send-ro','rev-load-ro','rev-sep-1','rev-send-ho','rev-load-ho','rev-sep-2','rv-export-ro-json','rv-import-ro-json','rv-json-sep'].forEach(hide);
-    var rvHoImp=document.getElementById('rv-ho-import-btn'); if(rvHoImp) rvHoImp.style.display='';
+    ['rev-send-ro','rev-load-ro'].forEach(hide);
     var rvHoIss=document.getElementById('rev-issue'); if(rvHoIss) rvHoIss.style.display='';
   }
   // Show Review Custom Observations button for all supervisors
@@ -1510,17 +1501,9 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
 
         <button id="rev-send-ro" class="tb-dd-item rpt-btn" onclick="_csSubmitReviewRequest('ro');tbDDClose()" data-tip="Send report to RO Supervisor for review (cloud first, file fallback)"><span class="di">&#128228;</span> Send to RO Audit Supervisor</button>
         <button id="rev-load-ro" class="tb-dd-item rpt-btn" onclick="_csLoadReviewCloud('ro');tbDDClose()" data-tip="Load RO Supervisor review comments from cloud (or import file)"><span class="di">&#128204;</span> Load RO Supervisor Review</button>
-        <div id="rv-json-sep" class="tb-dd-sep"></div>
-        <button id="rv-export-ro-json" class="tb-dd-item rpt-btn" onclick="_rvExportForRO();tbDDClose()" data-tip="Export session as JSON file for RO Supervisor review (file-based workflow)"><span class="di">&#128228;</span> Export for RO Review (JSON)</button>
-        <button id="rv-import-ro-json" class="tb-dd-item rpt-btn" onclick="document.getElementById('rv-json-inp').click();tbDDClose()" data-tip="Import a JSON file returned by the RO Supervisor with their review decisions"><span class="di">&#128229;</span> Import RO-Reviewed JSON</button>
         <button id="rv-view-review-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvReopenReviewPanel();tbDDClose()" data-tip="Reopen the RO Supervisor amendment summary panel"><span class="di">&#128203;</span> View RO Review Panel</button>
         <input type="file" id="rv-json-inp" accept=".json" style="display:none" onchange="_rvImportJson(event)">
-        <div id="rev-sep-1" class="tb-dd-sep"></div>
-        <button id="rev-send-ho" class="tb-dd-item rpt-btn" onclick="_rvRoExportForHo();tbDDClose()" data-tip="Export this session as JSON for HO Supervisor review"><span class="di">&#128228;</span> Export JSON for HO Review</button>
-        <button id="rev-load-ho" class="tb-dd-item rpt-btn" onclick="document.getElementById('rv-ho-resp-inp').click();tbDDClose()" data-tip="Import the JSON response returned by HO Supervisor"><span class="di">&#128229;</span> Import HO Response JSON</button>
         <input type="file" id="rv-ho-resp-inp" accept=".json" style="display:none" onchange="_rvRoImportHoResponse(event)">
-        <div id="rev-sep-2" class="tb-dd-sep"></div>
-        <button id="rv-ho-import-btn" class="tb-dd-item rpt-btn" onclick="document.getElementById('rv-ho-json-inp').click();tbDDClose()" data-tip="Import JSON from RO Supervisor to begin HO review"><span class="di">&#128229;</span> Import RO JSON for HO Review</button>
         <input type="file" id="rv-ho-json-inp" accept=".json" style="display:none" onchange="_rvHoImportJson(event)">
         <button id="rev-issue" class="tb-dd-item rpt-btn" onclick="_rvHoIssueReport();tbDDClose()" data-tip="Finalise and officially issue the completed audit report (HO Supervisor only)"><span class="di">&#10003;</span> Issue Report</button>
         <button id="rev-gen-final-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvLaunchIssuedReport();tbDDClose()" data-tip="Generate the final issuance report after RO review is complete"><span class="di">&#128196;</span> Generate Final Issuance Report</button>
@@ -1536,16 +1519,12 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
       <button class="tb-dd-tab" onclick="tbDDToggle('dd-tools')">Tools <span class="arr">&#9660;</span></button>
       <div class="tb-dd-menu">
         <button class="tb-dd-item" id="srr-tab-btn" onclick="toggleSRRPanel();tbDDClose()" data-tip="Map each observation to its risk category and sub-risk reference (SRR)"><span class="di">&#128279;</span> Risk Mapping Editor</button>
-        <button class="tb-dd-item" onclick="srrImportProposalsClick();tbDDClose()" data-tip="Load keyword mapping proposals submitted by auditors for your review"><span class="di">&#128229;</span> Import SRR Keyword Proposals <span id="srr-prop-badge" style="display:none;background:#c0392b;color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px">0</span></button>
         <button class="tb-dd-item" id="dbm-tab-btn" onclick="toggleDBMPanel();tbDDClose()" data-tip="Suppress, restore, or override which observations appear in this report"><span class="di">&#128196;</span> Observation Filter &amp; Overrides</button>
         <button class="tb-dd-item" id="rcm-tab-btn" onclick="toggleRCMPanel();tbDDClose()" data-tip="Browse the reference library of risks and internal control descriptions"><span class="di">&#128220;</span> Risk &amp; Controls Reference</button>
         <div class="tb-dd-sep"></div>
         <button class="tb-dd-item rpt-btn" onclick="showWordToReportModal();tbDDClose()" data-tip="Convert a Word document audit report into the BRAINS format"><span class="di">&#128196;</span> Word &#8594; Report</button>
         <button class="tb-dd-item locked" id="cmp-btn"  onclick="showCompareModal();tbDDClose()" data-tip="Compare two report versions side by side (coming soon)"><span class="di">&#128274;</span> Compare Report</button>
         <button class="tb-dd-item locked" id="demo-btn" onclick="showDemoAuth();tbDDClose()" data-tip="Run the app with sample data for training and demonstration purposes"><span class="di">&#128274;</span> Demo Mode</button>
-        <div class="tb-dd-sep"></div>
-        <div class="tb-dd-group-label">&#128230; Databank Management</div>
-        <button class="tb-dd-item tb-dd-sub" id="updb-btn" onclick="showUpdateDbModal();tbDDClose()" data-tip="Review and approve observations flagged as potential duplicates in the databank"><span class="di">&#128203;</span> Duplicate Observations</button>
 
       </div>
     </div>
@@ -1581,13 +1560,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
     <div class="tb-dd dd-right" id="dd-admin">
       <button class="tb-dd-tab" onclick="if(window._hoAuthed){tbDDToggle('dd-admin');}else{showHOAuthModal(function(){tbDDToggle('dd-admin');});}">Admin <span id="admin-export-badge" style="display:none;background:#c0392b;color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px;vertical-align:middle">Export Pending</span> <span class="arr">&#9660;</span></button>
       <div class="tb-dd-menu">
-        <button class="tb-dd-item locked" id="chpw-btn" onclick="showChangePwModal();tbDDClose()" disabled data-tip="Update the login credentials for this app (coming soon)"><span class="di">&#128274;</span> Change Password</button>
-        <div class="tb-dd-sep"></div>
-        <button class="tb-dd-item admin-only-btn" id="gen-prot-btn" onclick="generateProtectedCopy();tbDDClose()" data-tip="Create a password-protected version of the app for secure distribution"><span class="di">&#128274;</span> Generate Protected Copy</button>
-        <button class="tb-dd-item admin-only-btn" id="decode-src-btn" onclick="_brainsShowUnlock();tbDDClose()" data-tip="Unlock and view the encoded source code of the app (Administrator only)"><span class="di">&#128275;</span> Decode Source (Admin)</button>
-        <div class="tb-dd-sep admin-only-btn"></div>
         <button class="tb-dd-item" onclick="showClearSessionModal();tbDDClose()" data-tip="Remove all current session data from this browser (cannot be undone)"><span class="di">&#128465;</span> Clear Session</button>
-        <button class="tb-dd-item" onclick="updbExportApp();tbDDClose()" data-tip="Bake approved databank changes into a new distributable app file"><span class="di">&#128229;</span> Export Updated App</button>
       </div>
     </div>
 
