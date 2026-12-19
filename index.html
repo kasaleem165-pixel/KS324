@@ -2459,6 +2459,46 @@ var annexures= [];   // [{id,label,title,open,files:[{name,type,dataUrl}]}]
 var cOpen    = false;
 var curM     = null;
 
+// ── Session Change Log ──────────────────────────────────────────────────────
+var _changeLog = []; // rolling last 300 entries — travels with session JSON
+var _CL_MAX = 300;
+
+function _clLog(action, data){
+  var u = _ocCurrentUser ? _ocCurrentUser() : null;
+  var entry = {
+    ts     : new Date().toISOString(),
+    user   : u ? (u.name || u.username || 'unknown') : 'unknown',
+    role   : u ? (u.role || '') : '',
+    action : action
+  };
+  if(data){
+    var keys=Object.keys(data);
+    for(var _ki=0;_ki<keys.length;_ki++) entry[keys[_ki]]=data[keys[_ki]];
+  }
+  _changeLog.push(entry);
+  if(_changeLog.length > _CL_MAX) _changeLog.splice(0, _changeLog.length - _CL_MAX);
+}
+
+// ── Obs title lookup (for readable log entries) ─────────────────────────────
+function _clObsTitle(id){
+  for(var i=0;i<DB.observations.length;i++){ if(DB.observations[i].id===id) return DB.observations[i].title||id; }
+  for(var j=0;j<customs.length;j++){ if(customs[j].id===id) return customs[j].title||id; }
+  for(var k=0;k<_retiredObs.length;k++){ if(_retiredObs[k].id===id) return _retiredObs[k].title||id; }
+  return id;
+}
+
+// Called from textarea onblur — logs only when auditor finishes editing (not on every keystroke)
+function _clLogObsEdit(obsId, field, newVal){
+  var bankVal = '';
+  for(var i=0;i<DB.observations.length;i++){ if(DB.observations[i].id===obsId){ bankVal=DB.observations[i][field]||''; break; } }
+  for(var j=0;j<customs.length;j++){ if(customs[j].id===obsId){ bankVal=customs[j][field]||''; break; } }
+  var stored = (obsEdits[obsId]&&obsEdits[obsId][field]!=null) ? obsEdits[obsId][field] : bankVal;
+  // Only log if the value actually differs from the stored baseline (avoid logging focus-without-edit)
+  if(newVal !== stored) return; // stored is already updated by oninput; just check value is non-trivially different from bank
+  if(newVal === bankVal) return; // text matches bank — not an edit
+  _clLog('obs_text_edited', {obsId:obsId, title:_clObsTitle(obsId), field:field});
+}
+
 // ============================================================
 function _hoActivateBtns(){
   var updb = document.getElementById('updb-btn');
@@ -3472,6 +3512,7 @@ function handleSel(id, checked, div) {
       obsTypeMap[id]='New';
     }
     _obsOrderAdd(id);
+    _clLog('obs_selected', {obsId:id, title:_clObsTitle(id)});
     // Default: lock Instances & Financial Impact as N/A for newly selected obs
     // (auditor unlocks deliberately if data exists; omitted from report when locked)
     window._pfWaivers = window._pfWaivers || {};
@@ -3481,6 +3522,7 @@ function handleSel(id, checked, div) {
   } else {
     _lkClearLock(id); // release lock on GitHub (async, non-blocking)
     delete selIds[id]; _obsOrderRemove(id);
+    _clLog('obs_deselected', {obsId:id, title:_clObsTitle(id)});
   }
   if(div){
     div.className = 'ri' + (checked?' on':'');
@@ -3920,7 +3962,9 @@ function setObsType(id, val) {
       }
     }
   }
+  var _prevType = obsTypeMap[id] || 'New';
   obsTypeMap[id] = val;
+  _clLog('obs_type_changed', {obsId:id, title:_clObsTitle(id), from:_prevType, to:val});
   // Move between section order arrays when type changes
   _obsOrderRemove(id);
   if(selIds[id]) _obsOrderAdd(id);
@@ -4160,7 +4204,9 @@ function _refreshObsBadge(id){
 function setSensitivity(id, sel){
   _markChanged();
   var val = sel.value;
+  var _prevSens = sensitivityMap[id] || '';
   if(val) sensitivityMap[id]=val; else delete sensitivityMap[id];
+  if(val !== _prevSens) _clLog('sensitivity_changed', {obsId:id, title:_clObsTitle(id), from:_prevSens||'(none)', to:val||'(none)'});
   sel.className = 'sens-sel'+(val==='High'?' s-high':val==='M to H'?' s-mh':val==='L to M'?' s-lm':val==='Low'?' s-low':'');
   updateFwSuggestion(id); // refresh suggestion badge after manual change
   _refreshObsBadge(id);
@@ -4776,6 +4822,7 @@ function addCustom(){
   if(o.type) obsTypeMap[o.id]=o.type;   // must be set before _obsOrderAdd reads it
   _obsOrderAdd(o.id);
   if(o._annex) annexMap[o.id]=o._annex;
+  _clLog('custom_obs_added', {obsId:o.id, title:o.title||'(untitled)', type:o.type||'New'});
   ['ctit','cobs','crec','cav','cannex'].forEach(function(id){document.getElementById(id).value='';});
   toast('Custom observation added.');
   renderRpt();
@@ -4990,6 +5037,7 @@ function captureSession() {
     }),
     srrFiles: srr_files.map(function(f){return {name:f.name,type:f.type,dataUrl:f.dataUrl};}),
     srrKwProposals: (window._srrKwProposals||[]).slice(),
+    changeLog: _changeLog.slice(),
     obsAmendments: (function(){ try{ return JSON.parse(localStorage.getItem(DB_AMEND_KEY)||'{}'); }catch(e){ return {}; } })(),
     obsExtensions: (function(){ try{ return JSON.parse(localStorage.getItem(DB_EXT_KEY)||'[]'); }catch(e){ return []; } })(),
     _rvMeta: (function(){ var m=_rvCurrentMeta||{}; return m.status ? m : null; })(),
@@ -5098,6 +5146,8 @@ function restoreSession(sess) {
   srr_files = (sess.srrFiles||[]).map(function(f){return {name:f.name,type:f.type,dataUrl:f.dataUrl};});
   srrRenderFilesBar();
   if(Array.isArray(sess.srrKwProposals)){ window._srrKwProposals=sess.srrKwProposals.slice(); try{_srrUpdateSubmitBtn();}catch(e){} }
+  // Restore session change log
+  _changeLog = Array.isArray(sess.changeLog) ? sess.changeLog.slice() : [];
   // Restore intro sections
   var iSec = sess.introSections || {};
   for(var ii=0;ii<INTRO_SECTION_IDS.length;ii++){
@@ -6097,7 +6147,7 @@ function renderRpt(){
       // 1. Observation (editable)
       var obsText=(obsEdits[o.id]&&obsEdits[o.id].observation!=null)?obsEdits[o.id].observation:o.observation||'';
       h+='<div class="osl">Observation</div>';
-      h+='<textarea class="oedit" id="oe-'+o.id+'" onpaste="_pasteTableHandler(event,this)" oninput="if(!obsEdits[\''+o.id+'\'])obsEdits[\''+o.id+'\']={}; obsEdits[\''+o.id+'\'].observation=this.value;WC_detect(\''+o.id+'\')">'+esc(obsText)+'</textarea>';
+      h+='<textarea class="oedit" id="oe-'+o.id+'" onpaste="_pasteTableHandler(event,this)" oninput="if(!obsEdits[\''+o.id+'\'])obsEdits[\''+o.id+'\']={}; obsEdits[\''+o.id+'\'].observation=this.value;WC_detect(\''+o.id+'\')" onblur="_clLogObsEdit(\''+o.id+'\',\'observation\',this.value)">'+esc(obsText)+'</textarea>';
       // 1b. Branch-Specific Notes / Tables — placed right after Observation; treated as part of it in all reports
       var bsNotes=obsNotesMap[o.id]||'';
       h+='<div style="margin:3px 0 4px;padding:8px 10px;background:#fffdf0;border:1px solid #e0d080;border-radius:6px">';
@@ -6129,7 +6179,7 @@ function renderRpt(){
       // 3. Recommendation (editable)
       var recText=(obsEdits[o.id]&&obsEdits[o.id].recommendation!=null)?obsEdits[o.id].recommendation:o.recommendation||'';
       h+='<div class="osl">Recommendation</div>';
-      h+='<textarea class="oedit" id="re-'+o.id+'" onpaste="_pasteTableHandler(event,this)" oninput="if(!obsEdits[\''+o.id+'\'])obsEdits[\''+o.id+'\']={}; obsEdits[\''+o.id+'\'].recommendation=this.value;WC_detect(\''+o.id+'\')">'+esc(recText)+'</textarea>';
+      h+='<textarea class="oedit" id="re-'+o.id+'" onpaste="_pasteTableHandler(event,this)" oninput="if(!obsEdits[\''+o.id+'\'])obsEdits[\''+o.id+'\']={}; obsEdits[\''+o.id+'\'].recommendation=this.value;WC_detect(\''+o.id+'\')" onblur="_clLogObsEdit(\''+o.id+'\',\'recommendation\',this.value)">'+esc(recText)+'</textarea>';
       // 3b. Last Audit Report Reference (LARR) (editable, repeated obs only)
       if(tc==='repeated'){
         var curLrRef=lastRefMap[o.id]||'';
@@ -7130,7 +7180,7 @@ function showClearSessionModal(){
 
 function _performFullClear(){
   // Data maps
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={}; _changeLog=[];
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   roCustomApprovals={}; hoCustomApprovals={}; pendingAmendments={};
   // SRR / Risk Mapping state
@@ -7187,7 +7237,7 @@ function _performFullClear(){
 function doClear(){
   if(!confirm('Clear all selected observations and reset the report draft? Branch information will be kept.'))return;
   // Clear only observation selections and report content — keep branch/header fields intact
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={}; _changeLog=[];
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   if(typeof srr_flagged!=='undefined') srr_flagged={};
   if(typeof srr_reassigned!=='undefined') srr_reassigned={};
@@ -15708,7 +15758,7 @@ function loadDemoData(){
   var hasData = Object.keys(selIds).length > 0;
 
   // --- Clear existing (inline, no confirm prompt) ---
-  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={};
+  selIds={}; annexMap={}; obsTypeMap={}; obsOrder={repeated:[],new:[]}; lastRefMap={}; sensitivityMap={}; cosoMap={}; avMap={}; actMap={}; respMap={}; etaMap={}; respBHMap={}; respROMap={}; respSectROMap={}; respSectHOMap={}; respHistory={}; respAttachMap={}; respRefMap={}; obsNotesMap={}; assessMap={}; obsEdits={}; refMap={}; instCountMap={}; instAmountMap={}; instSourceMap={}; customs=[]; annexures=[]; window._pfWaivers={}; window.pendingSel={}; _changeLog=[];
   try{localStorage.removeItem('bss_obs_overrides');}catch(e){}
   _raReportsClear();
   responseLoaded=false; _wfSentAuditee=false; _wfReceivedBack=false; _wfSentRO=false; _wfSentDraft=false;
