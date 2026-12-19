@@ -1628,6 +1628,8 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <option value="sensitivity">Sensitivity Overrides</option>
         <option value="coso">COSO Changes</option>
         <option value="srr">Risk Mapping Changes</option>
+        <option value="wording">Observation Wording Edits</option>
+        <option value="review_loaded">Review Responses Loaded</option>
       </select>
       <span style="font-size:10px;color:#888;flex:1" id="at-summary-lbl"></span>
     </div>
@@ -4367,7 +4369,10 @@ function setSensitivity(id, sel){
   var val = sel.value;
   var _prevSens = sensitivityMap[id] || '';
   if(val) sensitivityMap[id]=val; else delete sensitivityMap[id];
-  if(val !== _prevSens) _clLog('sensitivity_changed', {obsId:id, title:_clObsTitle(id), from:_prevSens||'(none)', to:val||'(none)'});
+  if(val !== _prevSens){
+    _clLog('sensitivity_changed', {obsId:id, title:_clObsTitle(id), from:_prevSens||'(none)', to:val||'(none)'});
+    AT_log({type:'sensitivity', obsId:id, obsTitle:_getObsTitle(id), prev:_prevSens||'', auditorSel:val});
+  }
   sel.className = 'sens-sel'+(val==='High'?' s-high':val==='M to H'?' s-mh':val==='L to M'?' s-lm':val==='Low'?' s-low':'');
   updateFwSuggestion(id); // refresh suggestion badge after manual change
   _refreshObsBadge(id);
@@ -21136,18 +21141,31 @@ function AT_render(){
   var html = '';
   filtered.forEach(function(e, i){
     var dt = e.ts ? new Date(e.ts).toLocaleString() : '—';
-    var typeLabel = {sensitivity:'Sensitivity Override', coso:'COSO Change', srr:'Risk Mapping Change'}[e.type]||e.type;
-    var typeCol   = {sensitivity:'#c0392b',              coso:'#2980b9',    srr:'#8e44ad'}[e.type]||'#555';
+    var _AT_LABELS = {sensitivity:'Sensitivity Override', coso:'COSO Change', srr:'Risk Mapping Change', wording:'Wording Edit', review_loaded:'Review Response Loaded'};
+    var _AT_COLS   = {sensitivity:'#c0392b', coso:'#2980b9', srr:'#8e44ad', wording:'#d35400', review_loaded:'#1a7a4a'};
+    var typeLabel = _AT_LABELS[e.type]||e.type;
+    var typeCol   = _AT_COLS[e.type]||'#555';
     var detail = '';
     if(e.type==='sensitivity'){
-      detail = 'System recommended <b>' + (e.sysRec||'—') + '</b> &rarr; Auditor selected <b>' + e.auditorSel + '</b>'
-             + (e.prev ? ' (was: '+e.prev+')' : '');
+      detail = (e.sysRec ? 'System recommended <b>'+e.sysRec+'</b> &rarr; ' : '')
+             + 'Auditor selected <b>' + (e.auditorSel||'—') + '</b>'
+             + (e.prev ? ' <span style="color:#999">(was: '+_AT_esc(e.prev)+')</span>' : '');
     } else if(e.type==='coso'){
-      detail = 'Changed from <b>' + (e.prev||'—') + '</b> to <b>' + e.auditorSel + '</b>';
+      detail = 'Changed from <b>' + (e.prev||'—') + '</b> to <b>' + (e.auditorSel||'—') + '</b>';
     } else if(e.type==='srr'){
       detail = 'Original: <b>' + (e.origSrr||'—') + '</b> &rarr; New: <b>' + (e.newSrr||'—') + '</b>'
              + (e.custom ? ' <span style="background:#8e44ad;color:#fff;font-size:9px;padding:1px 5px;border-radius:3px;">Custom</span>' : '')
-             + (e.note ? '<br><span style="color:#666;font-size:10px;">Note: '+e.note+'</span>' : '');
+             + (e.note ? '<br><span style="color:#666;font-size:10px;">Note: '+_AT_esc(e.note)+'</span>' : '');
+    } else if(e.type==='wording'){
+      var parts=[];
+      if(e.obsChanged) parts.push('Finding text edited');
+      if(e.recChanged) parts.push('Recommendation text edited');
+      detail = parts.length ? parts.join(' &amp; ') : 'Text edited';
+    } else if(e.type==='review_loaded'){
+      detail = (e.role||'') + ' review loaded'
+             + (e.reviewer ? ' by <b>'+_AT_esc(e.reviewer)+'</b>' : '')
+             + (e.action ? ' — decision: <b>'+_AT_esc(e.action)+'</b>' : '')
+             + (e.date ? ' <span style="color:#999">('+_AT_esc(e.date)+')</span>' : '');
     }
     html += '<div style="border-bottom:1px solid #e8eef6;padding:9px 12px;background:'+(i%2===0?'#fff':'#f8fafc')+'">'
           + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">'
