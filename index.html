@@ -30687,7 +30687,7 @@ function _adminOpenUserForm(user,idx){
     +'<label style="'+lbl+'">Role</label>'
     +'<select id="_apUF_role" style="'+inp+'" onchange="_apUFToggleRegions()">'+roleOptsHtml+'</select>'
     +'<div id="_apUF_regions_wrap" style="margin-top:10px;display:none">'
-    +'<span style="'+lbl+'">Region Access <span style="color:#999;font-weight:400">(tick all regions this supervisor can access)</span></span>'
+    +'<span id="_apUF_regions_lbl" style="'+lbl+'">Region Access <span style="color:#999;font-weight:400">(tick all regions this supervisor can access)</span></span>'
     +'<div style="display:flex;gap:18px;margin-top:6px">'
     +(function(){
         var curRegions=isEdit?_userRegions(user):[];
@@ -30697,7 +30697,9 @@ function _adminOpenUserForm(user,idx){
             +'<input type="checkbox" id="_apUF_reg_'+reg.toLowerCase()+'"'+chk+' style="width:14px;height:14px"> '+reg+'</label>';
         }).join('');
       })()
-    +'</div></div>'
+    +'</div>'
+    +'<div id="_apUF_regions_note" style="display:none;font-size:11px;color:#888;font-style:italic;margin-top:5px">Leave all unticked for access to all 225 branches.</div>'
+    +'</div>'
     +'<label style="'+lbl+'">Email <span style="color:#999;font-weight:400">(for HO Supervisor — used for issuance notifications)</span></label>'
     +'<input id="_apUF_email" type="email" placeholder="e.g. ho.supervisor@beaconhouse.edu.pk" style="'+inp+'" value="'+(isEdit?esc(user.email||''):'')+'">'
     +'<label style="'+lbl+'">'+(isEdit?'New Password <span style="color:#999;font-weight:400">(leave blank to keep current)</span>':'Password')+'</label>'
@@ -30717,17 +30719,30 @@ function _adminOpenUserForm(user,idx){
 function _apUFToggleRegions(){
   var roleEl=document.getElementById('_apUF_role');
   var wrap=document.getElementById('_apUF_regions_wrap');
+  var lbl=document.getElementById('_apUF_regions_lbl');
+  var note=document.getElementById('_apUF_regions_note');
   if(!roleEl||!wrap) return;
   var r=roleEl.value||'';
   var isSup=(r==='roc_supervisor'||r==='ron_supervisor'||r==='ros_supervisor'||r==='ho_supervisor'||r==='ro_supervisor');
-  wrap.style.display=isSup?'block':'none';
-  // Auto-tick default region when switching to a specific supervisor role
+  var isAud=(r==='auditor');
+  wrap.style.display=(isSup||isAud)?'block':'none';
+  if(lbl){
+    if(isAud) lbl.innerHTML='Home Region(s) <span style="color:#999;font-weight:400">(optional — restricts Branch Picker to these regions)</span>';
+    else lbl.innerHTML='Region Access <span style="color:#999;font-weight:400">(tick all regions this supervisor can access)</span>';
+  }
+  if(note) note.style.display=isAud?'block':'none';
+  // Auto-tick default region when switching to a specific supervisor role; clear for auditor
   if(isSup){
     var defaults={'roc_supervisor':['Center'],'ron_supervisor':['North'],'ros_supervisor':['South'],'ho_supervisor':['Center','North','South'],'ro_supervisor':['Center','North','South']};
     var defs=defaults[r]||[];
     ['Center','North','South'].forEach(function(reg){
       var cb=document.getElementById('_apUF_reg_'+reg.toLowerCase());
       if(cb&&!cb.dataset.userSet) cb.checked=(defs.indexOf(reg)>=0);
+    });
+  } else if(isAud){
+    ['Center','North','South'].forEach(function(reg){
+      var cb=document.getElementById('_apUF_reg_'+reg.toLowerCase());
+      if(cb&&!cb.dataset.userSet) cb.checked=false;
     });
   }
 }
@@ -31591,7 +31606,8 @@ function _brPickerShow(){
     +'<div style="flex:1;overflow-y:auto;padding:0">'
     +'<table id="_brPickerTable" style="width:100%;border-collapse:collapse;font-family:Inter,sans-serif;font-size:13px"></table>'
     +'</div>'
-    +'<div id="_brPickerDetail" style="flex-shrink:0;border-top:2px solid #1a3a5c;background:#fff;display:none;padding:16px 20px"></div>';
+    +'<div id="_brPickerDetail" style="flex-shrink:0;border-top:2px solid #1a3a5c;background:#fff;display:none;padding:16px 20px"></div>'
+    +'<div id="_brPickerRegionNotice" style="display:none;flex-shrink:0;background:#fff8e1;border-top:1px solid #f0c040;padding:7px 18px;font-size:11.5px;color:#7a5a00"></div>';
   document.body.appendChild(el);
   _brPickerFilter();
   setTimeout(function(){ var s=document.getElementById('_brPickerSearch'); if(s) s.focus(); },150);
@@ -31599,11 +31615,23 @@ function _brPickerShow(){
 
 function _brPickerFilter(){
   var q=(document.getElementById('_brPickerSearch')||{value:''}).value.toLowerCase().trim();
+  // Region pre-filter from auditor's assigned regions
+  var _bpUser=_umGetCurrentUser?_umGetCurrentUser():null;
+  var _bpRegions=(_bpUser&&typeof _userRegions==='function')?_userRegions(_bpUser):[];
   var list=BSS_BRANCHES;
   var rows='';
   var count=0;
   for(var i=0;i<list.length;i++){
     var b=list[i];
+    // Region filter (only when non-empty)
+    if(_bpRegions.length){
+      var bReg=(b.region||'').toLowerCase();
+      var regionMatch=false;
+      for(var _ri=0;_ri<_bpRegions.length;_ri++){
+        if((_bpRegions[_ri]||'').toLowerCase()===bReg){ regionMatch=true; break; }
+      }
+      if(!regionMatch) continue;
+    }
     var txt=(b.code||'').toLowerCase()+(b.name||'').toLowerCase()+(b.region||'').toLowerCase()+(b.city||'').toLowerCase();
     if(q && txt.indexOf(q)<0) continue;
     count++;
@@ -31628,7 +31656,22 @@ function _brPickerFilter(){
       +'</tr></thead><tbody>'+rows+'</tbody>';
   }
   var cEl=document.getElementById('_brPickerCount');
-  if(cEl) cEl.textContent=count+' branch'+(count===1?'':'es')+(q?' matching "'+q+'"':' total — type to search');
+  if(cEl){
+    var countTxt=count+' branch'+(count===1?'':'es');
+    if(_bpRegions.length) countTxt+=' in your region'+(q?' matching "'+q+'"':'');
+    else countTxt+=(q?' matching "'+q+'"':' total — type to search');
+    cEl.textContent=countTxt;
+  }
+  // Region notice at bottom
+  var notice=document.getElementById('_brPickerRegionNotice');
+  if(notice){
+    if(_bpRegions.length){
+      notice.style.display='block';
+      notice.textContent='Showing '+count+' branch'+(count===1?'':'es')+' in your assigned region'+((_bpRegions.length>1)?'s':'')+': '+_bpRegions.join(' / ')+'. Contact admin to access other regions.';
+    } else {
+      notice.style.display='none';
+    }
+  }
 }
 
 function _brPickerSelect(code){
@@ -33893,8 +33936,9 @@ function _umOpenUserForm(user, idx){
     +'<div style="'+row+'"><label style="'+lbl+'">Username <span style="font-weight:400;color:#aaa">(used to log in)</span></label><input id="_umF_uname" value="'+esc(isEdit?user.username||'':'')+'" placeholder="e.g. ahmed.khan" '+(isEdit?'readonly style="'+inp+';background:#f5f5f5"':'style="'+inp+'"')+'></div>'
     +'<div style="'+row+'"><label style="'+lbl+'">Role</label><select id="_umF_role" style="'+inp+'" onchange="_umFToggleRegions()">'+ropts+'</select></div>'
     +'<div id="_umF_regions_wrap" style="'+row+';display:none">'
-    +'<label style="'+lbl+'">Region Access <span style="font-weight:400;color:#aaa">(tick all regions this supervisor can see)</span></label>'
+    +'<label id="_umF_regions_lbl" style="'+lbl+'">Region Access <span style="font-weight:400;color:#aaa">(tick all regions this supervisor can see)</span></label>'
     +'<div style="display:flex;gap:18px;margin-top:5px">'+regCheckboxes+'</div>'
+    +'<div id="_umF_regions_note" style="display:none;font-size:11px;color:#888;font-style:italic;margin-top:5px">Leave all unticked for access to all 225 branches.</div>'
     +'</div>'
     +'<div style="'+row+'"><label style="'+lbl+'">'+(isEdit?'New Password <span style="font-weight:400;color:#aaa">(leave blank to keep current)</span>':'Password')+'</label><input id="_umF_pw" type="password" placeholder="'+(isEdit?'Leave blank to keep unchanged':'Min 6 characters')+'" style="'+inp+'"></div>'
     +'<div id="_umF_err" style="font-size:12px;color:#c0392b;min-height:16px;margin-bottom:10px"></div>'
@@ -33909,16 +33953,29 @@ function _umOpenUserForm(user, idx){
 function _umFToggleRegions(){
   var roleEl=document.getElementById('_umF_role');
   var wrap=document.getElementById('_umF_regions_wrap');
+  var lbl=document.getElementById('_umF_regions_lbl');
+  var note=document.getElementById('_umF_regions_note');
   if(!roleEl||!wrap) return;
   var r=roleEl.value||'';
   var isSup=(r==='roc_supervisor'||r==='ron_supervisor'||r==='ros_supervisor'||r==='ho_supervisor'||r==='ro_supervisor');
-  wrap.style.display=isSup?'block':'none';
+  var isAud=(r==='auditor');
+  wrap.style.display=(isSup||isAud)?'block':'none';
+  if(lbl){
+    if(isAud) lbl.innerHTML='Home Region(s) <span style="font-weight:400;color:#aaa">(optional — restricts Branch Picker to these regions)</span>';
+    else lbl.innerHTML='Region Access <span style="font-weight:400;color:#aaa">(tick all regions this supervisor can see)</span>';
+  }
+  if(note) note.style.display=isAud?'block':'none';
   if(isSup){
     var defaults={'roc_supervisor':['Center'],'ron_supervisor':['North'],'ros_supervisor':['South'],'ho_supervisor':['Center','North','South'],'ro_supervisor':['Center','North','South']};
     var defs=defaults[r]||[];
     ['Center','North','South'].forEach(function(reg){
       var cb=document.getElementById('_umF_reg_'+reg.toLowerCase());
       if(cb&&!cb.dataset.userSet) cb.checked=(defs.indexOf(reg)>=0);
+    });
+  } else if(isAud){
+    ['Center','North','South'].forEach(function(reg){
+      var cb=document.getElementById('_umF_reg_'+reg.toLowerCase());
+      if(cb&&!cb.dataset.userSet) cb.checked=false;
     });
   }
 }
