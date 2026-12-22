@@ -1549,6 +1549,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
     <div class="tb-dd" id="dd-cloud">
       <button id="dd-cloud-tab" class="tb-dd-tab" onclick="tbDDToggle('dd-cloud')" title="Cloud Sync — not configured">&#9729; Cloud <span class="arr">&#9660;</span></button>
       <span id="_cs_autosave_lbl" style="font-size:10px;color:#1a6030;white-space:nowrap;margin-left:4px;font-weight:600;opacity:.85;letter-spacing:.1px;align-self:center"></span>
+      <span id="_pres_badge" style="display:none"></span>
       <div class="tb-dd-menu">
         <button class="tb-dd-item" onclick="cloudSave();tbDDClose()" data-tip="Save current session to GitHub cloud storage">&#9729; Save to Cloud</button>
         <button class="tb-dd-item" onclick="_csUploadSessionFile();tbDDClose()" data-tip="Upload a saved .json session file from your computer to GitHub cloud">&#128228; Upload Session File</button>
@@ -26392,13 +26393,31 @@ function _presCheckToken(slug, cb){
   .catch(function(){ cb(true); }); // network error → fail-open
 }
 
+// Update the small presence-status badge near the cloud button
+function _presUpdateBadge(state, detail){
+  var el=document.getElementById('_pres_badge');
+  if(!el) return;
+  var styles={
+    active:  'background:#27ae60;color:#fff',
+    warning: 'background:#e67e22;color:#fff',
+    off:     'background:#bbb;color:#fff'
+  };
+  el.style.cssText='display:inline-block;font-size:9px;padding:1px 5px;border-radius:3px;margin-left:4px;vertical-align:middle;cursor:default;'+( styles[state]||styles.off );
+  el.title=detail||'';
+  el.textContent=state==='active'?'Protected':state==='warning'?'Duplicate!':'Unprotected';
+}
+
 // Check cloud for an existing session; if found show warning on THIS (new) login.
 // Called at login time before writing our own token.
 function _presCheckAndWrite(slug){
-  if(!slug) return;
+  if(!slug){
+    _presUpdateBadge('off','Presence inactive: account name not available');
+    return;
+  }
   var cfg=_csGetCfg();
   if(!cfg.token||!cfg.owner||!cfg.repo){
-    // No cloud credentials — skip check, proceed silently
+    _presUpdateBadge('off','Presence inactive: Cloud Settings not configured');
+    flash('cs-status','Concurrent login protection is OFF — configure Cloud Settings to enable it.','warn');
     return;
   }
   var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
@@ -26460,7 +26479,11 @@ function _presenceWrite(slug){
     if(existing&&existing.sha) body.sha=existing.sha;
     return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
   })
-  .catch(function(){}); // fire-and-forget
+  .then(function(r){
+    if(r&&r.ok) _presUpdateBadge('active','Session protected — concurrent login will be detected');
+    else _presUpdateBadge('off','Presence write failed (check PAT permissions)');
+  })
+  .catch(function(){ _presUpdateBadge('off','Presence write failed (network error)'); });
 }
 
 // Clear presence file on logout (fire-and-forget)
