@@ -759,6 +759,7 @@ function _pwGrantAccess(userObj){
     var isSupervisorOrAdmin=(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'||userObj.role==='administrator');
     // Write presence token for auditors so concurrent logins can be detected
     if(!isSupervisorOrAdmin&&userObj.role!=='viewer'){
+      _presLoginName=userObj.name||userObj.username||''; // capture at login for slug fallback
       var _presWriteSlug=_presSlug();
       if(_presWriteSlug) setTimeout(function(){ _presenceWrite(_presWriteSlug); }, 2000);
     }
@@ -26341,10 +26342,12 @@ function _csCloudSaveIndicatorTick(){
 // If mismatch → another computer has logged in as the same user → block save
 // and show a displacement banner. No polling loops; fail-open on network errors.
 var _presenceToken = '';
+var _presLoginName = ''; // name captured at login — used as slug when cfg.auditor not yet set
 
 function _presSlug(){
   var cfg=_csGetCfg();
-  if(cfg&&cfg.auditor) return _csAuditorSlug(cfg);
+  var name=(cfg&&cfg.auditor)||_presLoginName;
+  if(name) return _csAuditorSlug({auditor:name});
   return '';
 }
 
@@ -26355,16 +26358,31 @@ function _presFilePath(slug){
 // Called at the start of cloudSave (async). cb(ok) where ok=true means proceed.
 function _presCheckToken(slug, cb){
   var cfg=_csGetCfg();
-  if(!cfg.token||!cfg.owner||!cfg.repo||!slug||!_presenceToken){ cb(true); return; }
+  if(!cfg.token||!cfg.owner||!cfg.repo||!slug){ cb(true); return; }
   var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
   fetch(url,{headers:_csHdrs(cfg)})
   .then(function(r){ return r.ok?r.json():null; })
   .then(function(d){
-    if(!d||!d.content){ cb(true); return; } // no presence file → proceed
+    if(!d||!d.content){
+      // No presence file yet — write ours if we don't have a token, then proceed
+      if(!_presenceToken) _presenceWrite(slug);
+      cb(true); return;
+    }
     var stored='';
     try{ stored=JSON.parse(_csB64Dec(d.content)).token||''; }catch(e){}
-    if(!stored||stored===_presenceToken){ cb(true); return; } // matches → proceed
-    cb(false); // mismatch → displaced
+    if(!stored){
+      // Corrupt/empty cloud token — write ours if needed, proceed
+      if(!_presenceToken) _presenceWrite(slug);
+      cb(true); return;
+    }
+    if(!_presenceToken){
+      // No local token (page was reloaded after login) — adopt the cloud token
+      // as ours so we coexist with whoever wrote it, then proceed
+      _presenceToken=stored;
+      cb(true); return;
+    }
+    if(stored===_presenceToken){ cb(true); return; } // matches → proceed
+    cb(false); // mismatch → another login overwrote cloud → displaced
   })
   .catch(function(){ cb(true); }); // network error → fail-open
 }
