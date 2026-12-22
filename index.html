@@ -761,7 +761,12 @@ function _pwGrantAccess(userObj){
     if(!isSupervisorOrAdmin&&userObj.role!=='viewer'){
       _presLoginName=userObj.name||userObj.username||''; // capture at login for slug fallback
       var _presWriteSlug=_presSlug();
-      if(_presWriteSlug) setTimeout(function(){ _presenceWrite(_presWriteSlug); }, 2000);
+      if(_presWriteSlug){
+        setTimeout(function(){
+          _presenceWrite(_presWriteSlug);
+          _presStartPolling(); // start background check after token is written
+        }, 2000);
+      }
     }
     if(!isSupervisorOrAdmin){ _brPickerCheck(userObj); }
     // Auto-launch supervisor dashboard for supervisor roles
@@ -1198,7 +1203,8 @@ function brainsShowGuide(){
 
 function brainsLogout(){
   if(!confirm('Log out? Your current report data will remain intact.')) return;
-  // Clear presence token so this computer's slot is freed
+  // Clear presence token so this computer's slot is freed; stop background poll
+  try{ _presStopPolling(); }catch(e){}
   try{ _presenceClear(); }catch(e){}
   // Clear session flags — no page reload so report data stays in memory
   try{
@@ -26340,9 +26346,10 @@ function _csCloudSaveIndicatorTick(){
 // ── Concurrent-login presence system ─────────────────────────────────────────
 // Token written to cloud on login; checked at the start of every cloudSave.
 // If mismatch → another computer has logged in as the same user → block save
-// and show a displacement banner. No polling loops; fail-open on network errors.
+// and show a displacement banner. Polls every 90 seconds; fail-open on network errors.
 var _presenceToken = '';
 var _presLoginName = ''; // name captured at login — used as slug when cfg.auditor not yet set
+var _presTimerId = null; // setInterval handle for background check
 
 function _presSlug(){
   var cfg=_csGetCfg();
@@ -26427,6 +26434,32 @@ function _presenceClear(){
   })
   .catch(function(){});
   _presenceToken='';
+}
+
+// Background poll every 90 seconds — detects displacement without needing a save
+function _presStartPolling(){
+  if(_presTimerId) clearInterval(_presTimerId);
+  _presTimerId=setInterval(function(){
+    if(document.getElementById('_pres_banner')) return; // already displaced
+    var slug=_presSlug();
+    if(!slug||!_presenceToken) return; // not active
+    var cfg=_csGetCfg();
+    if(!cfg.token||!cfg.owner||!cfg.repo) return;
+    var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
+    fetch(url,{headers:_csHdrs(cfg)})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(d){
+      if(!d||!d.content) return; // no file yet — ignore
+      var stored='';
+      try{ stored=JSON.parse(_csB64Dec(d.content)).token||''; }catch(e){}
+      if(stored&&stored!==_presenceToken) _presShowDisplacementBanner();
+    })
+    .catch(function(){}); // fail-open
+  }, 90000); // check every 90 seconds
+}
+
+function _presStopPolling(){
+  if(_presTimerId){ clearInterval(_presTimerId); _presTimerId=null; }
 }
 
 // Show displacement banner inside the report panel when save is blocked
