@@ -1520,7 +1520,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <input type="file" id="rv-ho-json-inp" accept=".json" style="display:none" onchange="_rvHoImportJson(event)">
         <button id="rv-ho-import-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="document.getElementById('rv-ho-json-inp').click();tbDDClose()" data-tip="Load the RO Review JSON file sent by the RO Supervisor for HO review"><span class="di">&#128228;</span> Load RO Review for HO</button>
         <button id="rev-issue" class="tb-dd-item rpt-btn" onclick="_rvHoIssueReport();tbDDClose()" data-tip="Finalise and officially issue the completed audit report (HO Supervisor only)"><span class="di">&#10003;</span> Issue Report</button>
-        <button id="rev-gen-final-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvLaunchIssuedReport();tbDDClose()" data-tip="Generate the final issuance report after RO review is complete"><span class="di">&#128196;</span> Generate Final Issuance Report</button>
+        <button id="rev-gen-final-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvLaunchPreviewReport();tbDDClose()" data-tip="Generate a watermarked preview of the final report to check format before HO Supervisor officially issues it"><span class="di">&#128196;</span> Preview Final Report</button>
         <div class="tb-dd-sep"></div>
         <button class="tb-dd-item" id="admin-pending-btn" onclick="showPendingDatabankModal();tbDDClose()" data-tip="Review and approve new observations proposed by auditors for the databank"><span class="di">&#128196;</span> Pending Databank Additions <span id="admin-pending-badge" style="display:none;background:#c0392b;color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px">0</span></button>
         <button class="tb-dd-item" id="admin-amend-btn" onclick="showPendingAmendmentsModal();tbDDClose()" data-tip="Review and approve edits or corrections to existing databank observations"><span class="di">&#9999;</span> Pending Databank Amendments <span id="admin-amend-badge" style="display:none;background:#c0392b;color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:1px 6px;margin-left:4px">0</span></button>
@@ -14889,6 +14889,17 @@ function saveAsFinal(fmt){
   if(modal) modal.remove();
   var pf=window._pendingFinal;
   if(!pf) return;
+
+  var _previewMode=!!(window._irPreviewMode);
+  window._irPreviewMode=false;
+  if(_previewMode){
+    var _pwBanner='<div style="position:fixed;top:0;left:0;width:100%;background:#c0392b;color:#fff;text-align:center;padding:9px 16px;font-family:Arial,sans-serif;font-size:13px;font-weight:700;z-index:99999;letter-spacing:.5px;box-shadow:0 2px 8px rgba(0,0,0,.3)">&#9888; DRAFT PREVIEW \u2014 FOR INTERNAL REVIEW ONLY \u2014 NOT THE OFFICIAL ISSUED REPORT</div><div style="height:42px"></div>';
+    var _pwHtml=pf.html.replace(/<body[^>]*>/i,function(m){ return m+_pwBanner; });
+    var _pwFname=pf.fname.replace(/\.html?$/i,'_PREVIEW.html');
+    saveFileAs(new Blob([_pwHtml],{type:'text/html'}),_pwFname);
+    toast('Preview saved: '+_pwFname+' \u2014 Watermarked, not official.');
+    return;
+  }
 
   if(fmt==='all'){
     // Save HTML, Word, and JSON together (each triggers its own Save As dialog); PDF separately
@@ -28866,6 +28877,21 @@ function _rvLaunchIssuedReport(){
   }
 }
 
+function _rvLaunchPreviewReport(){
+  var r=_userRole();
+  if(!_isROSup(r)&&r!=='administrator'){
+    toast('Only the RO Supervisor can preview the Final Report.');
+    return;
+  }
+  window._irPreviewMode=true;
+  if(typeof generateIssuedReport==='function'){
+    generateIssuedReport();
+  } else {
+    window._irPreviewMode=false;
+    alert('generateIssuedReport function not found. Please refresh and try again.');
+  }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────── */
 /* HO ISSUANCE NOTIFICATION                                                    */
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -30307,6 +30333,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   h+='<div style="padding:12px 20px;border-top:1px solid #e0e8f0;display:flex;gap:10px;justify-content:flex-end;flex-shrink:0;flex-wrap:wrap">';
   window._supReviewArgs={reviewKey:reviewKey,obsIds:obsList.map(function(o){return o.id;}),sessionPath:rvData.sessionPath||'',submittedBy:rvData.submittedBy||'',submittedAt:rvData.submittedAt||'',branchDisplay:rvData.branchDisplay||brDisplay,region:rvData.region||''};
   if(_brmIsRO){ h+='<button onclick="_supForwardToHO()" style="padding:8px 14px;background:#6a3a8c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:auto">&#9654; Forward to HO Supervisor</button>'; }
+  var _brmIsHO=(_brmUserRole==='ho_supervisor');
+  if(_brmIsHO&&(rvData.sessionPath||'')){ h+='<button onclick="_hoGenerateFinalReport()" style="padding:8px 14px;background:#1a6030;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:auto">&#128196; Generate Final Issuance Report</button>'; }
   h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(alreadyReviewed?'Submit to Auditor':'Submit to Auditor')+'</button>';
   h+='<button onclick="document.getElementById(\'_supReviewModal\').remove()" style="padding:8px 14px;background:#eee;border:1px solid #ccc;border-radius:5px;font-size:12px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>';
   h+='</div></div>';
@@ -30376,6 +30404,37 @@ function _supForwardToHO(){
     }).catch(function(){});
     toast('\u2705 Report forwarded to HO Supervisor');
     document.getElementById('_supReviewModal').remove();
+  })
+  .catch(function(e){ toast('Error: '+(e&&e.message?e.message:e)); });
+}
+
+function _hoGenerateFinalReport(){
+  var a=window._supReviewArgs||{};
+  var sessionPath=a.sessionPath||'';
+  if(!sessionPath){ toast('No session path available. Cannot load report.'); return; }
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ toast('Cloud Settings not configured.'); return; }
+  toast('Loading session for issuance...');
+  fetch(_csRepoBase(cfg)+'/contents/'+sessionPath,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.json(); })
+  .then(function(file){
+    if(!file||!file.content){ toast('Could not load session file.'); return; }
+    var sess=JSON.parse(_csB64Dec(file.content.replace(/\s/g,'')));
+    if(!sess||!sess.ts){ toast('Invalid session data.'); return; }
+    restoreSession(sess);
+    window._lastSavedTs=Date.now();
+    var modal=document.getElementById('_supReviewModal');
+    if(modal) modal.remove();
+    var dash=document.getElementById('_supDashboard');
+    if(dash) dash.remove();
+    toast('Session loaded. Generating Final Issuance Report...');
+    setTimeout(function(){
+      if(typeof generateIssuedReport==='function'){
+        generateIssuedReport();
+      } else {
+        alert('generateIssuedReport not available. Please refresh.');
+      }
+    },600);
   })
   .catch(function(e){ toast('Error: '+(e&&e.message?e.message:e)); });
 }
