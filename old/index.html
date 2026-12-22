@@ -18858,7 +18858,7 @@ function _supLoadUpdatedReviewByKey(reviewKey, role){
   .catch(function(){ toast('Could not reach cloud. Check connection.'); });
 }
 
-function _supBuildReviewTrailHtml(rv){
+function _supBuildReviewTrailHtml(rv, forSupervisor){
   var history=rv.reviewHistory||[];
   if(!history.length) return '';
   var decLabel={'approved':'Approved','changes_requested':'Changes Requested','rejected':'Rejected'};
@@ -18894,7 +18894,7 @@ function _supBuildReviewTrailHtml(rv){
       var oRep=audReps['_overall']||'';
       if(oRep){
         th+='<div style="margin-top:5px;padding-top:5px;border-top:1px solid #f5e090">';
-        th+='<div style="font-size:9.5px;font-weight:700;color:#1a6030;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px">Your Reply</div>';
+        th+='<div style="font-size:9.5px;font-weight:700;color:#1a6030;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px">'+(forSupervisor?'Auditor Reply':'Your Reply')+'</div>';
         th+='<div style="font-size:11.5px;color:#1a3a2a;white-space:pre-wrap">'+esc(oRep)+'</div>';
         th+='</div>';
       } else {
@@ -28943,29 +28943,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData){
     });
     h+='</div>';
   }
-  // Revision history
-  var history=rvData.reviewHistory||[];
-  if(history.length){
-    h+='<div style="margin-top:8px;border-top:2px dashed #e0e8f0;padding-top:16px">';
-    h+='<div style="font-size:11.5px;font-weight:700;color:#888;margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">&#128336; Revision History ('+history.length+')</div>';
-    var histCopy=history.slice().reverse();
-    histCopy.forEach(function(h2,hi){
-      var dLabel={'approved':'&#10003; Approved','changes_requested':'&#9998; Changes Requested','rejected':'&#10007; Rejected'};
-      var dColor={'approved':'#1a6030','changes_requested':'#1a3a5c','rejected':'#c0392b'};
-      h+='<div style="background:#f8fafc;border:1px solid #e0e8f0;border-left:3px solid #c8d8ec;border-radius:5px;padding:10px 14px;margin-bottom:8px;opacity:.85">';
-      h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">';
-      h+='<span style="font-size:11px;font-weight:800;color:'+(dColor[h2.status]||'#444')+'">'+(dLabel[h2.status]||h2.status)+'</span>';
-      h+='<span style="font-size:10.5px;color:#888">by '+esc(h2.supervisorName||'Supervisor')+' &nbsp;·&nbsp; '+_supFmtDate(h2.reviewedAt||'')+'</span>';
-      h+='</div>';
-      if(h2.supervisorComment) h+='<div style="font-size:11.5px;color:#555;margin-bottom:4px">'+esc(h2.supervisorComment)+'</div>';
-      var obsKeys=Object.keys(h2.obsComments||{});
-      if(obsKeys.length){
-        h+='<div style="font-size:10.5px;color:#888;margin-top:4px">Per-observation comments: '+obsKeys.length+' observation(s)</div>';
-      }
-      h+='</div>';
-    });
-    h+='</div>';
-  }
+  // Full review trail — all previous rounds with supervisor comments and auditor replies
+  h+=_supBuildReviewTrailHtml(rvData, true);
   h+='</div>';
   h+='<div style="padding:12px 20px;border-top:1px solid #e0e8f0;display:flex;gap:10px;justify-content:flex-end;flex-shrink:0">';
   window._supReviewArgs={reviewKey:reviewKey,obsIds:obsList.map(function(o){return o.id;}),sessionPath:rvData.sessionPath||'',submittedBy:rvData.submittedBy||'',submittedAt:rvData.submittedAt||''};
