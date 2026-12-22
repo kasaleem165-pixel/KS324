@@ -28067,17 +28067,22 @@ function _supLoadData(){
       }
     }
     // Fetch sessions and reviews in parallel
+    var userRole3=(_umGetCurrentUser()||{}).role||'';
+    var isHOLoad=(userRole3==='ho_supervisor');
     var sessions=null, reviews={}, done=0;
+    var needed=isHOLoad?1:2;
     function finish(){
       done++;
-      if(done<2) return;
-      _supSessionCache={sessions:sessions,reviews:reviews};
-      _supRender(sessions,reviews);
+      if(done<needed) return;
+      _supSessionCache={sessions:sessions||[],reviews:reviews};
+      _supRender(sessions||[],reviews);
     }
-    _csFetchAllSessions(cfg,function(results){
-      sessions=results||[];
-      finish();
-    });
+    if(!isHOLoad){
+      _csFetchAllSessions(cfg,function(results){
+        sessions=results||[];
+        finish();
+      });
+    }
     _supFetchAllReviews(cfg,function(rv){
       reviews=rv||{};
       finish();
@@ -28147,15 +28152,8 @@ function _supRender(sessions, reviews){
 function _supRenderChips(sessions,reviews){
   var el=document.getElementById('_supChips');
   if(!el) return;
-  // Count only sessions/reviews matching supervisor's region filter
-  var total=0;
-  var seenBranches={};
-  (sessions||[]).forEach(function(s){
-    var reviewKey=s.year+'_'+s.branchRaw;
-    if(!_supInRegion(reviewKey,reviews)) return;
-    seenBranches[reviewKey]=1;
-  });
-  total=Object.keys(seenBranches).length;
+  var userRole4=(_umGetCurrentUser()||{}).role||'';
+  var isHOChips=(userRole4==='ho_supervisor');
   var pending=0; var reviewed=0;
   var rkeys=Object.keys(reviews||{});
   rkeys.forEach(function(k){
@@ -28167,7 +28165,19 @@ function _supRenderChips(sessions,reviews){
   function chip(label,val,bg){
     return '<div style="background:'+bg+';color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:12px;white-space:nowrap">'+val+' '+label+'</div>';
   }
-  el.innerHTML=chip('Sessions',total,'rgba(255,255,255,.18)')+chip('Pending',pending,'#c9962a')+chip('Reviewed',reviewed,'#1a6030');
+  if(isHOChips){
+    el.innerHTML=chip('Reports',pending+reviewed,'rgba(255,255,255,.18)')+chip('Pending',pending,'#c9962a')+chip('Reviewed',reviewed,'#1a6030');
+  } else {
+    var total=0;
+    var seenBranches={};
+    (sessions||[]).forEach(function(s){
+      var reviewKey=s.year+'_'+s.branchRaw;
+      if(!_supInRegion(reviewKey,reviews)) return;
+      seenBranches[reviewKey]=1;
+    });
+    total=Object.keys(seenBranches).length;
+    el.innerHTML=chip('Sessions',total,'rgba(255,255,255,.18)')+chip('Pending',pending,'#c9962a')+chip('Reviewed',reviewed,'#1a6030');
+  }
 }
 
 function _supSessionRegion(reviewKey, reviews){
