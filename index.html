@@ -757,6 +757,11 @@ function _pwGrantAccess(userObj){
     _actLog('login', 'Role: '+(userObj.role||'unknown')+' | Name: '+(userObj.name||userObj.username||'unknown'));
     _actStartTimer();
     var isSupervisorOrAdmin=(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'||userObj.role==='administrator');
+    // Write presence token for auditors so concurrent logins can be detected
+    if(!isSupervisorOrAdmin&&userObj.role!=='viewer'){
+      var _presWriteSlug=_presSlug();
+      if(_presWriteSlug) setTimeout(function(){ _presenceWrite(_presWriteSlug); }, 2000);
+    }
     if(!isSupervisorOrAdmin){ _brPickerCheck(userObj); }
     // Auto-launch supervisor dashboard for supervisor roles
     if(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'){
@@ -1192,6 +1197,8 @@ function brainsShowGuide(){
 
 function brainsLogout(){
   if(!confirm('Log out? Your current report data will remain intact.')) return;
+  // Clear presence token so this computer's slot is freed
+  try{ _presenceClear(); }catch(e){}
   // Clear session flags — no page reload so report data stays in memory
   try{
     sessionStorage.removeItem('sa_auth_2026');
@@ -26329,6 +26336,108 @@ function _csCloudSaveIndicatorTick(){
   if(_csAutoSaveStatus==='err')    el.textContent='Cloud save failed ⚠';
 }
 
+// ── Concurrent-login presence system ─────────────────────────────────────────
+// Token written to cloud on login; checked at the start of every cloudSave.
+// If mismatch → another computer has logged in as the same user → block save
+// and show a displacement banner. No polling loops; fail-open on network errors.
+var _presenceToken = '';
+
+function _presSlug(){
+  var cfg=_csGetCfg();
+  if(cfg&&cfg.auditor) return cfg.auditor;
+  return '';
+}
+
+function _presFilePath(slug){
+  return _SESSIONS_ROOT+'/_system/presence_'+slug+'.json';
+}
+
+// Called at the start of cloudSave (async). cb(ok) where ok=true means proceed.
+function _presCheckToken(slug, cb){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo||!slug||!_presenceToken){ cb(true); return; }
+  var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
+  fetch(url,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(d){
+    if(!d||!d.content){ cb(true); return; } // no presence file → proceed
+    var stored='';
+    try{ stored=JSON.parse(_csB64Dec(d.content)).token||''; }catch(e){}
+    if(!stored||stored===_presenceToken){ cb(true); return; } // matches → proceed
+    cb(false); // mismatch → displaced
+  })
+  .catch(function(){ cb(true); }); // network error → fail-open
+}
+
+// Write our token to cloud (fire-and-forget, no blocking)
+function _presenceWrite(slug){
+  if(!slug) return;
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  _presenceToken=slug+'_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  var path=_presFilePath(slug);
+  var url=_csRepoBase(cfg)+'/contents/'+path;
+  var hdrs=_csHdrs(cfg);
+  var content=_csB64Enc(JSON.stringify({token:_presenceToken,at:new Date().toISOString()}));
+  fetch(url,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(existing){
+    var body={message:'[BRAINS-presence] '+slug,content:content};
+    if(existing&&existing.sha) body.sha=existing.sha;
+    return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .catch(function(){}); // fire-and-forget
+}
+
+// Clear presence file on logout (fire-and-forget)
+function _presenceClear(){
+  var slug=_presSlug();
+  if(!slug||!_presenceToken) return;
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  var path=_presFilePath(slug);
+  var url=_csRepoBase(cfg)+'/contents/'+path;
+  var hdrs=_csHdrs(cfg);
+  var content=_csB64Enc(JSON.stringify({token:'',at:new Date().toISOString()}));
+  fetch(url,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(existing){
+    if(!existing||!existing.sha) return; // already gone
+    var body={message:'[BRAINS-presence-clear] '+slug,content:content};
+    body.sha=existing.sha;
+    return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .catch(function(){});
+  _presenceToken='';
+}
+
+// Show displacement banner inside the report panel when save is blocked
+function _presShowDisplacementBanner(){
+  var existing=document.getElementById('_pres_banner');
+  if(existing) return; // already shown
+  var banner=document.createElement('div');
+  banner.id='_pres_banner';
+  banner.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#c0392b;color:#fff;padding:12px 20px;display:flex;align-items:center;gap:14px;box-shadow:0 2px 8px rgba(0,0,0,.35);font-size:14px';
+  banner.innerHTML=''
+    +'<span style="font-size:1.3em">&#9888;</span>'
+    +'<span style="flex:1"><strong>Session Displaced</strong> — This account has logged in on another computer. '
+    +'Your unsaved changes may conflict. <strong>Do not close this tab.</strong></span>'
+    +'<button onclick="_presExportAndReload()" style="background:#fff;color:#c0392b;border:none;padding:6px 14px;border-radius:4px;cursor:pointer;font-weight:600;white-space:nowrap">&#128190; Copy My Data</button>'
+    +'<button onclick="_presReloadFresh()" style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.5);padding:6px 14px;border-radius:4px;cursor:pointer;white-space:nowrap;margin-left:4px">&#8635; Reload</button>';
+  document.body.appendChild(banner);
+}
+
+function _presExportAndReload(){
+  try{ downloadSession(); }catch(e){}
+  setTimeout(_presReloadFresh, 1500);
+}
+
+function _presReloadFresh(){
+  _presenceToken='';
+  window.location.reload();
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 function cloudSave(opts){
   var silent=(opts&&opts.silent);
   // Block saving over an issued/read-only session
@@ -26342,6 +26451,19 @@ function cloudSave(opts){
     if(!silent) showCloudSettings();
     return;
   }
+  // ── Presence check: block save if displaced by another session ────────────
+  var _presSlugNow=_csAuditorSlug(cfg);
+  _presCheckToken(_presSlugNow, function(_presOk){
+    if(!_presOk){
+      _presShowDisplacementBanner();
+      return; // blocked — do not proceed
+    }
+    _cloudSaveCore(opts, cfg);
+  });
+}
+
+function _cloudSaveCore(opts, cfg){
+  var silent=(opts&&opts.silent);
   var path=_csSessionPath(cfg);
   var fname=path.split('/').pop();
   var url=_csRepoBase(cfg)+'/contents/'+path;
