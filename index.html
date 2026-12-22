@@ -28840,11 +28840,32 @@ function _supGetRegionForRole(role){
   if(role==='ros_supervisor') return 'South';
   return '';
 }
-// Returns the regions[] array for a user, with backward-compat fallback inferred from role
+// Single source of truth for valid region values — update ONLY here if regions change
+var _VALID_REGIONS = ['Center', 'North', 'South'];
+
+// Normalise a raw region string to canonical form, or return '' if invalid
+function _normaliseRegion(raw){
+  var s = String(raw||'').trim();
+  for(var _vri=0; _vri<_VALID_REGIONS.length; _vri++){
+    if(_VALID_REGIONS[_vri].toLowerCase()===s.toLowerCase()) return _VALID_REGIONS[_vri];
+  }
+  return '';
+}
+
+// Returns the regions[] array for a user, normalised and validated.
+// Falls back to role-based inference for existing records without the field.
 function _userRegions(userObj){
   if(!userObj) return [];
-  if(Array.isArray(userObj.regions)) return userObj.regions;
-  // Fallback: infer from role
+  if(Array.isArray(userObj.regions)){
+    // Normalise every entry — protects against direct users.json edits and case drift
+    var norm=[];
+    for(var _uri=0; _uri<userObj.regions.length; _uri++){
+      var _nc=_normaliseRegion(userObj.regions[_uri]);
+      if(_nc) norm.push(_nc);
+    }
+    return norm;
+  }
+  // Fallback: infer from role for records that pre-date the regions field
   var r=userObj.role||'';
   if(r==='roc_supervisor') return ['Center'];
   if(r==='ron_supervisor') return ['North'];
@@ -28975,10 +28996,11 @@ function _supInRegion(reviewKey, reviews){
     var _rk=reviewKey.split('_');
     region=_rk.length>=2?_branchRegionByCode(_rk[1]):'';
   }
-  if(!region) return false; // unknown region — exclude when region filter is active
-  var regionLc=region.toLowerCase();
+  // Normalise and validate — unknown or invalid region values are excluded (fail-closed)
+  var canonRegion=_normaliseRegion(region);
+  if(!canonRegion) return false;
   for(var _ri=0;_ri<_supRegionFilter.length;_ri++){
-    if((_supRegionFilter[_ri]||'').toLowerCase()===regionLc) return true;
+    if(_normaliseRegion(_supRegionFilter[_ri])===canonRegion) return true;
   }
   return false;
 }
@@ -30622,11 +30644,15 @@ function _adminRefreshUsers(){
     users.forEach(function(u,i){
       var rl=roleLabel[u.role]||u.role;
       var rc=roleColor[u.role]||'#555';
-      var regionHint=(u.region?' &nbsp;<span style="font-size:10px;color:#999">Region: '+esc(u.region)+'</span>':'');
+      var uRegs5=_userRegions(u);
+      var regStr5=uRegs5.length?uRegs5.join(', '):'';
+      var isSup6=(u.role==='roc_supervisor'||u.role==='ron_supervisor'||u.role==='ros_supervisor'||u.role==='ho_supervisor'||u.role==='ro_supervisor');
+      var noRegWarn6=(isSup6&&!uRegs5.length);
+      var regionHint=regStr5?' &nbsp;<span style="font-size:10px;color:#1a6030">&#127758; '+esc(regStr5)+'</span>':(u.region?' &nbsp;<span style="font-size:10px;color:#999">Region: '+esc(u.region)+'</span>':'');
       var emailHint=(u.email?' &nbsp;<span style="font-size:10px;color:#7b3fa0">&#9993; '+esc(u.email)+'</span>':'');
       h+='<div style="display:flex;align-items:center;padding:10px 14px;background:#fff;border:1px solid #e0e8f0;border-radius:7px;gap:8px">';
       h+='<div style="flex:1">';
-      h+='<div style="font-size:13px;font-weight:600;color:#1a3a5c">'+esc(u.name||u.username)+regionHint+emailHint+'</div>';
+      h+='<div style="font-size:13px;font-weight:600;color:#1a3a5c">'+esc(u.name||u.username)+(noRegWarn6?' <span style="font-size:10px;font-weight:700;color:#b8600a;background:#fff3cd;border:1px solid #ffc107;padding:1px 6px;border-radius:8px;margin-left:4px" title="No regions assigned — supervisor will see ALL regions">&#9888; No regions — sees all</span>':'')+regionHint+emailHint+'</div>';
       h+='<div style="font-size:11px;color:#888;margin-top:2px">@'+esc(u.username)+'</div>';
       h+='</div>';
       h+='<span style="font-size:11px;font-weight:700;color:'+rc+';background:'+rc+'18;padding:2px 8px;border-radius:10px">'+esc(rl)+'</span>';
@@ -30779,20 +30805,25 @@ function _adminSaveUserForm(editIdx){
       }
     }
     var isSup2=(role==='roc_supervisor'||role==='ron_supervisor'||role==='ros_supervisor'||role==='ho_supervisor'||role==='ro_supervisor');
-    var regions=isSup2?_apUFReadRegions():[];
+    var isAud2=(role==='auditor');
+    var hasRegions2=(isSup2||isAud2);
+    var rawRegions2=hasRegions2?_apUFReadRegions():[];
+    // Validate — filter to known valid values only
+    var regions=[];
+    for(var _r2i=0;_r2i<rawRegions2.length;_r2i++){ var _rc2=_normaliseRegion(rawRegions2[_r2i]); if(_rc2) regions.push(_rc2); }
     var userObj;
     if(isEdit){
       userObj=users[editIdx];
       userObj.name=name;
       userObj.role=role;
-      if(isSup2){ userObj.regions=regions; } else { delete userObj.regions; }
+      if(hasRegions2){ userObj.regions=regions; } else { delete userObj.regions; }
       delete userObj.region; // remove old single-value field
       if(email) userObj.email=email; else delete userObj.email;
       if(pw){ userObj.salt=_umMakeSalt(); userObj.pwHash=_umHashPw(pw,userObj.salt); }
     } else {
       var salt=_umMakeSalt();
       userObj={name:name,username:uname,role:role,salt:salt,pwHash:_umHashPw(pw,salt)};
-      if(isSup2) userObj.regions=regions;
+      if(hasRegions2) userObj.regions=regions;
       if(email) userObj.email=email;
       users.push(userObj);
     }
@@ -33886,8 +33917,10 @@ function _umRefreshList(){
       h+='<div style="display:flex;align-items:center;padding:9px 12px;border:1px solid #e0e8f0;border-radius:6px;margin-bottom:7px">';
       var uRegs=_userRegions(u);
       var regStr=uRegs.length?uRegs.join(', '):'';
+      var isSup5=(u.role==='roc_supervisor'||u.role==='ron_supervisor'||u.role==='ros_supervisor'||u.role==='ho_supervisor'||u.role==='ro_supervisor');
+      var noRegWarning=(isSup5&&!uRegs.length);
       h+='<div style="flex:1">';
-      h+='<div style="font-size:13px;font-weight:600;color:#1a3a5c">'+esc(u.name||u.username)+'</div>';
+      h+='<div style="font-size:13px;font-weight:600;color:#1a3a5c">'+esc(u.name||u.username)+(noRegWarning?' <span style="font-size:10px;font-weight:700;color:#b8600a;background:#fff3cd;border:1px solid #ffc107;padding:1px 6px;border-radius:8px;margin-left:4px" title="No regions assigned — supervisor will see ALL regions">&#9888; No regions — sees all</span>':'')+'</div>';
       h+='<div style="font-size:11px;color:#888">@'+esc(u.username)+(regStr?' &nbsp;&#127758; '+esc(regStr):'')+'</div></div>';
       h+='<span style="font-size:11px;font-weight:700;color:'+rc+';background:'+rc+'18;padding:2px 8px;border-radius:10px;margin-right:10px">'+esc(rl)+'</span>';
       h+='<button onclick="_umOpenEditUser('+i+')" style="padding:4px 10px;background:#f0f5fb;border:1px solid #c8d8ec;border-radius:4px;font-size:11px;cursor:pointer;font-family:Inter,sans-serif;margin-right:5px">Edit</button>';
@@ -34012,19 +34045,27 @@ function _umSaveUserForm(editIdx){
     var userObj;
     if(isEdit){
       var isSup3=(role==='roc_supervisor'||role==='ron_supervisor'||role==='ros_supervisor'||role==='ho_supervisor'||role==='ro_supervisor');
-      var regions3=isSup3?_umFReadRegions():[];
+      var isAud3=(role==='auditor');
+      var hasReg3=(isSup3||isAud3);
+      var rawReg3=hasReg3?_umFReadRegions():[];
+      var regions3=[];
+      for(var _r3i=0;_r3i<rawReg3.length;_r3i++){ var _rc3=_normaliseRegion(rawReg3[_r3i]); if(_rc3) regions3.push(_rc3); }
       userObj=users[editIdx];
       userObj.name=name;
       userObj.role=role;
-      if(isSup3){ userObj.regions=regions3; } else { delete userObj.regions; }
+      if(hasReg3){ userObj.regions=regions3; } else { delete userObj.regions; }
       delete userObj.region; // remove old single-value field if present
       if(pw){ userObj.salt=_umMakeSalt(); userObj.pwHash=_umHashPw(pw,userObj.salt); }
     } else {
       var isSup4=(role==='roc_supervisor'||role==='ron_supervisor'||role==='ros_supervisor'||role==='ho_supervisor'||role==='ro_supervisor');
-      var regions4=isSup4?_umFReadRegions():[];
+      var isAud4=(role==='auditor');
+      var hasReg4=(isSup4||isAud4);
+      var rawReg4=hasReg4?_umFReadRegions():[];
+      var regions4=[];
+      for(var _r4i=0;_r4i<rawReg4.length;_r4i++){ var _rc4=_normaliseRegion(rawReg4[_r4i]); if(_rc4) regions4.push(_rc4); }
       var salt=_umMakeSalt();
       userObj={name:name,username:uname,role:role,salt:salt,pwHash:_umHashPw(pw,salt)};
-      if(isSup4) userObj.regions=regions4;
+      if(hasReg4) userObj.regions=regions4;
       users.push(userObj);
     }
     _umSaveUsers(users,sha,function(saveErr){
