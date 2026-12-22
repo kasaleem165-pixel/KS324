@@ -762,10 +762,8 @@ function _pwGrantAccess(userObj){
       _presLoginName=userObj.name||userObj.username||''; // capture at login for slug fallback
       var _presWriteSlug=_presSlug();
       if(_presWriteSlug){
-        setTimeout(function(){
-          _presenceWrite(_presWriteSlug);
-          _presStartPolling(); // start background check after token is written
-        }, 2000);
+        // Check cloud first — warns this computer if another session is already active
+        setTimeout(function(){ _presCheckAndWrite(_presWriteSlug); }, 2000);
       }
     }
     if(!isSupervisorOrAdmin){ _brPickerCheck(userObj); }
@@ -26392,6 +26390,57 @@ function _presCheckToken(slug, cb){
     cb(false); // mismatch → another login overwrote cloud → displaced
   })
   .catch(function(){ cb(true); }); // network error → fail-open
+}
+
+// Check cloud for an existing session; if found show warning on THIS (new) login.
+// Called at login time before writing our own token.
+function _presCheckAndWrite(slug){
+  if(!slug) return;
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){
+    // No cloud credentials — skip check, proceed silently
+    return;
+  }
+  var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
+  fetch(url,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(d){
+    var stored='';
+    try{ stored=JSON.parse(_csB64Dec(d.content)).token||''; }catch(e){}
+    if(!stored){
+      // No active session — write token and start polling normally
+      _presenceWrite(slug); _presStartPolling(); return;
+    }
+    // Another session is active — show warning on THIS computer
+    _presShowDuplicateLoginWarning(slug);
+  })
+  .catch(function(){
+    // Network error — proceed without warning (fail-open)
+    _presenceWrite(slug); _presStartPolling();
+  });
+}
+
+// Warning dialog shown on Computer 2 when another session already exists
+function _presShowDuplicateLoginWarning(slug){
+  var overlay=document.createElement('div');
+  overlay.id='_pres_dup_overlay';
+  overlay.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center';
+  overlay.innerHTML=''
+    +'<div style="background:#fff;border-radius:8px;padding:28px 32px;max-width:420px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.35);font-family:inherit">'
+    +'<div style="font-size:1.5em;margin-bottom:10px">&#9888;</div>'
+    +'<div style="font-weight:700;font-size:15px;color:#c0392b;margin-bottom:8px">Account Already Open</div>'
+    +'<div style="font-size:13px;color:#444;line-height:1.6;margin-bottom:20px">'
+    +'This account is currently open in another browser or computer. '
+    +'If you continue here, the other session will be notified and blocked from saving.'
+    +'</div>'
+    +'<div style="display:flex;gap:10px;justify-content:flex-end">'
+    +'<button onclick="(function(){var o=document.getElementById(\'_pres_dup_overlay\');if(o)o.parentNode.removeChild(o);brainsLogout&&brainsLogout();show(\'login\');})()" '
+    +'style="padding:8px 18px;border:1px solid #ccc;border-radius:5px;background:#f5f5f5;cursor:pointer;font-size:13px">Go Back</button>'
+    +'<button onclick="(function(){var o=document.getElementById(\'_pres_dup_overlay\');if(o)o.parentNode.removeChild(o);_presenceWrite(\''+slug+'\');_presStartPolling();})()" '
+    +'style="padding:8px 18px;border:none;border-radius:5px;background:#c0392b;color:#fff;cursor:pointer;font-size:13px;font-weight:600">Continue Here</button>'
+    +'</div>'
+    +'</div>';
+  document.body.appendChild(overlay);
 }
 
 // Write our token to cloud (fire-and-forget, no blocking)
