@@ -29452,21 +29452,26 @@ function _supRenderPending(sessions,reviews){
     _supSetContent('<div style="text-align:center;padding:60px;color:#888;font-size:13px">&#10003; No pending reviews. All caught up!</div>');
     return;
   }
+  var _rpIsRO=_isROSup((_umGetCurrentUser()||{}).role||'');
   var h='<div style="display:grid;gap:12px">';
   pending.forEach(function(p){
     var rv=p.rv;
+    var _rpKey=p.key;
     h+='<div style="background:#fff;border:1px solid #f5c842;border-left:4px solid #c9962a;border-radius:6px;padding:16px 18px;display:flex;align-items:center;gap:14px">';
     h+='<div style="font-size:28px">&#9203;</div>';
     h+='<div style="flex:1">';
-    h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(rv.branchDisplay||p.key)+'</div>';
+    h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(rv.branchDisplay||_rpKey)+'</div>';
     h+='<div style="font-size:11px;color:#666;margin-top:2px">Submitted by <strong>'+esc(rv.submittedBy||'Unknown')+'</strong> on '+_supFmtDate(rv.submittedAt||'')+'</div>';
     if(rv.note) h+='<div style="font-size:11px;color:#444;margin-top:4px;font-style:italic">"'+esc(rv.note)+'"</div>';
     h+='</div>';
     h+='<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">';
     if(rv.sessionPath){
-      h+='<button onclick="_supViewSessionByPath(\''+esc(rv.sessionPath)+'\',\''+esc(p.key)+'\')" style="padding:6px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128065; View Report</button>';
+      h+='<button onclick="_supViewSessionByPath(\''+esc(rv.sessionPath)+'\',\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128065; View Report</button>';
     }
-    h+='<button onclick="_supOpenReview(\''+esc(p.key)+'\')" style="padding:6px 14px;background:#c9962a;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Write Review</button>';
+    h+='<button onclick="_supOpenReview(\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#c9962a;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Write Review</button>';
+    if(_rpIsRO){
+      h+='<button onclick="_supQuickForwardToHO(\''+esc(_rpKey)+'\',\''+esc(rv.branchDisplay||_rpKey)+'\',\''+esc(rv.sessionPath||'')+'\',\''+esc(rv.region||'')+'\')" style="padding:6px 14px;background:#6a3a8c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9654; Forward to HO</button>';
+    }
     h+='</div>';
     h+='</div>';
   });
@@ -29515,6 +29520,49 @@ function _supStatusBadge(status){
   var s=map[status];
   if(!s) return '<span style="font-size:10.5px;color:#aaa">—</span>';
   return '<span style="font-size:10.5px;font-weight:700;color:'+s[1]+';background:'+s[2]+';padding:3px 9px;border-radius:10px;white-space:nowrap">'+s[0]+'</span>';
+}
+
+function _supQuickForwardToHO(reviewKey, branchDisplay, sessionPath, region){
+  if(!reviewKey){ toast('No review key.'); return; }
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ toast('Cloud Settings not configured.'); return; }
+  var userObj2=_umGetCurrentUser()||{};
+  var roName=userObj2.name||userObj2.username||'RO Supervisor';
+  var roSlug=_csAuditorSlug(cfg)||_csAuditorSlug({auditor:roName});
+  var hoKey=reviewKey+'_ho';
+  var hoPath=_SUP_REVIEW_PATH+hoKey+'.json';
+  var hoUrl=_csRepoBase(cfg)+'/contents/'+hoPath;
+  var hdrs=_csHdrs(cfg);
+  if(!confirm('Forward "'+branchDisplay+'" to HO Supervisor for final review?')) return;
+  toast('Forwarding to HO Supervisor...');
+  fetch(hoUrl,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():{sha:null}; })
+  .then(function(existing){
+    var hoDat={reviewKey:hoKey,branchDisplay:branchDisplay,status:'pending',submittedBy:roName,roSupNotifSlug:roSlug,submittedAt:new Date().toISOString(),sessionPath:sessionPath,region:region};
+    var body={message:'[BRAINS] HO review request: '+hoKey,content:_csB64Enc(JSON.stringify(hoDat,null,2))};
+    if(existing&&existing.sha) body.sha=existing.sha;
+    return fetch(hoUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .then(function(r){
+    if(!r||(r.status!==200&&r.status!==201)){ toast('Forward failed. Try again.'); return; }
+    var notifPath='_notifications/ho_supervisor.json';
+    var notifUrl=_csRepoBase(cfg)+'/contents/'+notifPath;
+    var entry={from:roSlug,fromName:roName,at:new Date().toISOString(),branch:branchDisplay,reviewKey:hoKey,reviewRole:'ro',type:'review_request_ho',msg:'<strong>'+esc(roName)+'</strong> (RO Supervisor) forwarded the report for "<strong>'+esc(branchDisplay)+'</strong>" for HO review.'};
+    fetch(notifUrl,{headers:hdrs})
+    .then(function(r2){ return r2.ok?r2.json():{content:'W10=',sha:null}; })
+    .then(function(ex){
+      var arr; try{ arr=JSON.parse(_csB64Dec((ex.content||'W10=').replace(/\s/g,''))); }catch(e2){ arr=[]; }
+      if(!Array.isArray(arr)) arr=[];
+      arr=arr.filter(function(e3){ return e3.reviewKey!==entry.reviewKey; });
+      arr.push(entry);
+      var nb={message:'[BRAINS] HO forward notification',content:_csB64Enc(JSON.stringify(arr,null,2))};
+      if(ex&&ex.sha) nb.sha=ex.sha;
+      fetch(notifUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(nb)}).catch(function(){});
+    }).catch(function(){});
+    toast('\u2705 Forwarded to HO Supervisor');
+    _supShowDashboard();
+  })
+  .catch(function(e){ toast('Error: '+(e&&e.message?e.message:e)); });
 }
 
 function _supFmtDate(iso){
