@@ -30276,10 +30276,14 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
       .then(function(propFile){
         var allProps=[];
         if(propFile&&propFile.content){ try{ allProps=JSON.parse(_csB64Dec(propFile.content.replace(/\s/g,''))); }catch(e){} }
+        var _propLoadRole=(_umGetCurrentUser()||{}).role||'';
+        var _propIsHO=(_propLoadRole==='ho_supervisor');
+        // RO sees pending proposals; HO sees ro_recommended proposals (after RO reviewed them)
+        var _propOkStatuses=_propIsHO?['ro_recommended']:['pending'];
         var props=[];
         for(var _pi=0;_pi<allProps.length;_pi++){
           var _pp=allProps[_pi];
-          if(_pp.status==='pending'&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
+          if(_propOkStatuses.indexOf(_pp.status)>=0&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
         }
         _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
       })
@@ -33755,6 +33759,19 @@ function _ocRenderProposalsPanelHtml(proposals, role, auditorSlug){
 
     // Reason
     h+='<div style="margin-bottom:10px;padding:6px 10px;background:#fffbe6;border-left:3px solid #c8a040;border-radius:0 4px 4px 0;font-size:11.5px;color:#5a4000"><strong>Reason:</strong> '+esc(p.reason||'')+'</div>';
+
+    // For HO: show RO recommendation trail entry
+    if(isHO&&p.audit_trail&&p.audit_trail.length){
+      var roTrail=null;
+      for(var _ti=p.audit_trail.length-1;_ti>=0;_ti--){ if(p.audit_trail[_ti].action==='recommend'){ roTrail=p.audit_trail[_ti]; break; } }
+      if(roTrail){
+        h+='<div style="margin-bottom:10px;padding:8px 10px;background:#edfaf2;border:1px solid #80d0a0;border-radius:4px;font-size:11.5px">';
+        h+='<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#1a6030;margin-bottom:4px">&#128077; RO Supervisor Recommendation</div>';
+        h+='<div style="color:#1a3a5c">By: <strong>'+esc(roTrail.by||'')+'</strong> &nbsp;·&nbsp; '+esc(roTrail.at?roTrail.at.substring(0,10):'')+'</div>';
+        if(roTrail.note) h+='<div style="margin-top:4px;color:#1a3a5c">'+esc(roTrail.note)+'</div>';
+        h+='</div>';
+      }
+    }
 
     // Decision buttons
     h+='<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">';
