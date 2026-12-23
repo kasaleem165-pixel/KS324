@@ -2616,6 +2616,7 @@ function _doAutoRestore(sessions, autoSaved){
   updateStageBadge();
   if(_brInfoHasData) lockBrInfo();
   showPrompt();
+  setTimeout(function(){ _rvStatusBannerCheck(); }, 3000);
 }
 function _startRestore(){
   if(_idbReady){
@@ -18619,6 +18620,54 @@ function loadReviewerHtml(evt, role){
 }
 
 // ── Cloud-first Review Request (auditor sends to supervisor) ─────────────────
+function _rvStatusBannerCheck(){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  var cu=_umGetCurrentUser()||{};
+  var role=cu.role||'auditor';
+  if(role!=='auditor') return;
+  var year=_csAuditYear(cfg)||new Date().getFullYear()+'';
+  var brFolder=_csBranchFolder();
+  if(!brFolder) return;
+  var reviewKey=year+'_'+brFolder;
+  var url=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'.json';
+  fetch(url,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(f){
+    var status=''; var supName='';
+    if(f&&f.content){
+      try{ var rv=JSON.parse(_csB64Dec(f.content.replace(/\s/g,''))); status=rv.status||''; supName=rv.supervisorName||''; }catch(e){}
+    }
+    _rvShowStatusBanner(status, supName);
+  })
+  .catch(function(){});
+}
+
+function _rvShowStatusBanner(status, supName){
+  var existing=document.getElementById('_rvStatusBanner');
+  if(existing) existing.parentNode.removeChild(existing);
+  if(!status||status==='approved') return;
+  var rp=document.getElementById('RP');
+  if(!rp) return;
+  var msg=''; var bg=''; var icon='';
+  if(status==='pending'){
+    icon='&#8987;'; bg='#fff3cd';
+    msg='This report is currently <strong>with the RO Supervisor for review</strong>. '+(supName?supName+' is reviewing it. ':'')+'Avoid making major changes until the review is returned.';
+  } else if(status==='changes_requested'){
+    icon='&#9998;'; bg='#e8f4fd';
+    msg='The RO Supervisor has requested changes. <strong>Open Review &rsaquo; Load RO Supervisor Review</strong> to see the comments and reply.';
+  } else if(status==='rejected'){
+    icon='&#9888;'; bg='#fdecea';
+    msg='The RO Supervisor has <strong>rejected</strong> this report. Open Review &rsaquo; Load RO Supervisor Review to see the reason and reply.';
+  }
+  if(!msg) return;
+  var d=document.createElement('div');
+  d.id='_rvStatusBanner';
+  d.style.cssText='background:'+bg+';border-bottom:1px solid rgba(0,0,0,.08);padding:8px 16px;font-size:12px;color:#333;display:flex;align-items:center;gap:10px;flex-shrink:0';
+  d.innerHTML='<span style="font-size:16px">'+icon+'</span><span style="flex:1">'+msg+'</span><span onclick="document.getElementById(\'_rvStatusBanner\').remove()" style="cursor:pointer;font-size:14px;color:#888;padding:0 4px" title="Dismiss">&#x2715;</span>';
+  rp.insertBefore(d, rp.firstChild);
+}
+
 function _csSubmitReviewRequest(role){
   var cfg=_csGetCfg();
   var roleLabel=(role==='ro'?'RO':'HO');
@@ -18704,6 +18753,7 @@ function _csDoSubmitReviewRequest(role, cfg, roleLabel, year, brFolder, reviewKe
       _csLastCloudSaveTs=Date.now();
       _csBrowseCache=null;
       toast('✅ Review request sent to '+roleLabel+' Supervisor via cloud');
+      setTimeout(function(){ _rvStatusBannerCheck(); }, 1000);
     } else {
       throw new Error('Review record save failed');
     }
@@ -29452,6 +29502,7 @@ function _supSendAuditorReply(){
       }).catch(function(){});
     }
     toast('Reply sent to supervisor ✓');
+    setTimeout(function(){ _rvStatusBannerCheck(); }, 1000);
     var panel=document.getElementById('_supCommentPanel');
     if(panel) panel.remove();
   })
