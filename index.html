@@ -19456,7 +19456,14 @@ function _supShowReviewCommentPanel(rv, role, sha){
     'rejected':         ['&#10007; Rejected',         '#c0392b','#fdf0f0','#c0392b']
   };
   var dec=decMap[rv.status]||['Reviewed','#555','#f8f8f8','#888'];
-  var obsKeys=Object.keys(rv.obsComments||{});
+  // Merge obsComments (old flag system) + obsDecisionComments (new modal system)
+  // obsDecisionComments takes priority (most recent round)
+  var _mergedObsCmts={};
+  var _oldCmts=rv.obsComments||{};
+  var _newCmts=rv.obsDecisionComments||{};
+  Object.keys(_oldCmts).forEach(function(k){ if(_oldCmts[k]) _mergedObsCmts[k]=_oldCmts[k]; });
+  Object.keys(_newCmts).forEach(function(k){ if(_newCmts[k]) _mergedObsCmts[k]=_newCmts[k]; });
+  var obsKeys=Object.keys(_mergedObsCmts);
   var hasObs=obsKeys.length>0;
 
   var el=document.createElement('div');
@@ -19520,7 +19527,7 @@ function _supShowReviewCommentPanel(rv, role, sha){
         h+='</div>';
       }
       // Supervisor comment
-      h+='<div style="padding:7px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;border-bottom:1px solid #f5e090;background:#fffbe6"><span style="font-size:9.5px;font-weight:700;color:#7a5500;display:block;margin-bottom:2px">SUPERVISOR COMMENT</span>'+esc(rv.obsComments[id])+'</div>';
+      h+='<div style="padding:7px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;border-bottom:1px solid #f5e090;background:#fffbe6"><span style="font-size:9.5px;font-weight:700;color:#7a5500;display:block;margin-bottom:2px">SUPERVISOR COMMENT</span>'+esc(_mergedObsCmts[id])+'</div>';
       // Auditor reply box
       var prevReply=(rv.auditorReplies&&rv.auditorReplies[id])||'';
       h+='<div style="padding:7px 10px;background:#f0f8ff">';
@@ -19532,7 +19539,7 @@ function _supShowReviewCommentPanel(rv, role, sha){
   }
 
   // Overall auditor reply — only when supervisor used overall comment AND no per-obs comments
-  var hasPerObsComments=!!(rv.obsComments&&Object.keys(rv.obsComments).length);
+  var hasPerObsComments=!!(obsKeys.length);
   if(rv.supervisorComment&&!hasPerObsComments){
     var prevOverall=(rv.auditorReplies&&rv.auditorReplies['_overall'])||'';
     h+='<div style="margin-top:8px">';
