@@ -27544,26 +27544,66 @@ function _csPublishOnlineResp(){
 
 function _csShowOnlineRespNotification(H,obsCount,obsData){
   var brname=H.brname||H.brcode||'Branch';
+  var region=(H.brregion||'').toLowerCase();
   var rotUrl='https://kasaleem165-pixel.github.io/KS324/ro_tracker.html';
-
-  // Build per-dept category summary from published obs
-  var catCounts={};
-  var ids=Object.keys(obsData);
-  for(var i=0;i<ids.length;i++){
-    var cat=obsData[ids[i]].category||'Other';
-    catCounts[cat]=(catCounts[cat]||0)+1;
-  }
-  var catLines='';
-  var cats=Object.keys(catCounts);
-  for(var ci=0;ci<cats.length;ci++){
-    catLines+='\u2022 '+cats[ci]+' ('+catCounts[cats[ci]]+' observation'+(catCounts[cats[ci]]>1?'s':'')+')\n';
-  }
 
   var today=new Date();
   var deadline=new Date(today.getTime()+7*24*60*60*1000);
-  var ddStr=deadline.getDate()+'/'+((deadline.getMonth()+1))+'/'+deadline.getFullYear();
+  var ddStr=deadline.getDate()+'/'+(deadline.getMonth()+1)+'/'+deadline.getFullYear();
 
-  var msg='Dear Team,\n\n'
+  // Try to fetch RO Tracker config to get dept emails
+  var cfg=_csGetCfg();
+  var cfgUrl='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/sessions/_system/ro_tracker_config.json';
+  var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
+  fetch(cfgUrl,{headers:hdrs}).then(function(r){ return r.ok?r.json():null; }).then(function(f){
+    var rotCfg=null;
+    if(f&&f.content){
+      try{ rotCfg=JSON.parse(decodeURIComponent(escape(atob(f.content.replace(/\s/g,''))))); }catch(e){}
+    }
+    _csRenderNotifModal(H,brname,region,rotUrl,ddStr,obsCount,obsData,rotCfg);
+  }).catch(function(){
+    _csRenderNotifModal(H,brname,region,rotUrl,ddStr,obsCount,obsData,null);
+  });
+}
+
+function _csRenderNotifModal(H,brname,region,rotUrl,ddStr,obsCount,obsData,rotCfg){
+  // Map each category to a dept+email from RO Tracker config
+  var depts=rotCfg&&rotCfg.departments?rotCfg.departments:[];
+
+  // Build per-dept obs summary
+  var deptMap={};  // deptKey -> {name, email, cats:[], catCounts:{}}
+  var ids=Object.keys(obsData);
+  for(var i=0;i<ids.length;i++){
+    var cat=obsData[ids[i]].category||'Other';
+    // Find which dept owns this category
+    var foundDept=null;
+    for(var di=0;di<depts.length;di++){
+      var dcats=depts[di].categories||[];
+      for(var dci=0;dci<dcats.length;dci++){
+        if(dcats[dci]===cat){ foundDept=depts[di]; break; }
+      }
+      if(foundDept) break;
+    }
+    var dk=foundDept?foundDept.key:'_other';
+    var dname=foundDept?foundDept.name:'Other';
+    var demail=foundDept&&foundDept.emails?(foundDept.emails[region]||foundDept.emails['center']||''):'';
+    if(!deptMap[dk]) deptMap[dk]={name:dname,email:demail,catCounts:{}};
+    deptMap[dk].catCounts[cat]=(deptMap[dk].catCounts[cat]||0)+1;
+  }
+
+  // Build generic message template
+  var catLines='';
+  var allCats={};
+  for(var ii=0;ii<ids.length;ii++){
+    var c=obsData[ids[ii]].category||'Other';
+    allCats[c]=(allCats[c]||0)+1;
+  }
+  var catArr=Object.keys(allCats);
+  for(var ci=0;ci<catArr.length;ci++){
+    catLines+='\u2022 '+catArr[ci]+' ('+allCats[catArr[ci]]+' observation'+(allCats[catArr[ci]]>1?'s':'')+')\n';
+  }
+
+  var genericMsg='Dear Team,\n\n'
     +'Please submit your responses for the following audit observations for '+brname+':\n\n'
     +catLines+'\nSteps:\n'
     +'1. Open RO Tracker: '+rotUrl+'\n'
@@ -27574,22 +27614,70 @@ function _csShowOnlineRespNotification(H,obsCount,obsData){
     +'Please respond by: '+ddStr+'\n\n'
     +'Regards,\nSystems & Audit Department';
 
+  var subject='Audit Observations - '+brname+' - Response Required';
+
+  // Build email buttons HTML for each dept that has an email address
+  var deptKeys=Object.keys(deptMap);
+  var emailBtnsHtml='';
+  var anyEmail=false;
+  for(var dki=0;dki<deptKeys.length;dki++){
+    var dk2=deptKeys[dki];
+    var dm=deptMap[dk2];
+    if(!dm.email) continue;
+    anyEmail=true;
+    // Build dept-specific message body
+    var dCatLines='';
+    var dCatArr=Object.keys(dm.catCounts);
+    for(var dcai=0;dcai<dCatArr.length;dcai++){
+      dCatLines+='\u2022 '+dCatArr[dcai]+' ('+dm.catCounts[dCatArr[dcai]]+' observation'+(dm.catCounts[dCatArr[dcai]]>1?'s':'')+')\n';
+    }
+    var deptMsg='Dear '+dm.name+' Team,\n\n'
+      +'Please submit your responses for the following audit observations for '+brname+':\n\n'
+      +dCatLines+'\nSteps:\n'
+      +'1. Open RO Tracker: '+rotUrl+'\n'
+      +'2. Enter your department password\n'
+      +'3. Go to "Pending Responses" tab\n'
+      +'4. Type your response for each observation\n'
+      +'5. Click Submit\n\n'
+      +'Please respond by: '+ddStr+'\n\n'
+      +'Regards,\nSystems & Audit Department';
+    var mailto='mailto:'+encodeURIComponent(dm.email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(deptMsg);
+    emailBtnsHtml+='<a href="'+mailto+'" style="display:inline-block;padding:8px 16px;background:#27ae60;color:#fff;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;margin:0 6px 6px 0">&#128231; Email '+dm.name+'</a>';
+  }
+
+  // Fallback: single generic mailto with no To: address (lets auditor pick)
+  var genericMailto='mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(genericMsg);
+
+  var emailSection='';
+  if(anyEmail){
+    emailSection='<div style="margin-bottom:14px">'
+      +'<div style="font-size:12px;font-weight:600;color:#2a4060;margin-bottom:8px">&#128231; Send email to section heads (opens your email app):</div>'
+      +emailBtnsHtml
+      +'<div style="font-size:11px;color:#888;margin-top:4px">Each button opens a pre-addressed email draft in Outlook/Mail. Just click Send.</div>'
+      +'</div>';
+  } else {
+    emailSection='<div style="margin-bottom:14px">'
+      +'<a href="'+genericMailto+'" style="display:inline-block;padding:8px 16px;background:#27ae60;color:#fff;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none">&#128231; Open Email Draft</a>'
+      +'<span style="font-size:11px;color:#888;margin-left:10px">Opens your email app with the message pre-filled. Add recipient address and click Send.</span><br>'
+      +'<span style="font-size:11px;color:#aaa;margin-top:4px;display:block">Tip: Save dept email addresses in RO Tracker Admin to get pre-addressed emails per department.</span>'
+      +'</div>';
+  }
+
   // Build modal
   var existing=document.getElementById('_orNotifModal');
   if(existing) existing.parentNode.removeChild(existing);
   var modal=document.createElement('div');
   modal.id='_orNotifModal';
   modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10000;display:flex;align-items:center;justify-content:center';
-  modal.innerHTML='<div style="background:#fff;border-radius:12px;padding:24px 28px;max-width:600px;width:92%;max-height:85vh;overflow-y:auto;position:relative">'
+  modal.innerHTML='<div style="background:#fff;border-radius:12px;padding:24px 28px;max-width:620px;width:92%;max-height:85vh;overflow-y:auto;position:relative">'
     +'<div style="font-size:15px;font-weight:700;color:#1a3557;margin-bottom:4px">&#10003; Published — Notify Section Heads</div>'
     +'<div style="font-size:12px;color:#888;margin-bottom:16px">'+obsCount+' observations published for '+brname+'.</div>'
-    +'<div style="font-size:12px;font-weight:600;color:#2a4060;margin-bottom:6px">Ready-to-send notification message:</div>'
-    +'<textarea id="_orNotifTa" style="width:100%;height:260px;padding:10px 12px;border:1px solid #c8d8ea;border-radius:6px;font-size:12px;font-family:Arial,sans-serif;resize:vertical;box-sizing:border-box" readonly>'+msg+'</textarea>'
-    +'<div style="font-size:11px;color:#888;margin:8px 0 16px">Copy and paste this into WhatsApp, email, or any messaging app. Edit the deadline date as needed.</div>'
-    +'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-    +'<button onclick="(function(){var ta=document.getElementById(\'_orNotifTa\');ta.select();document.execCommand(\'copy\');ta.setSelectionRange(0,0);this.textContent=\'Copied!\';}.call(this))" style="padding:8px 18px;background:#1a3557;color:#fff;border:none;border-radius:6px;font-size:12.5px;font-weight:600;cursor:pointer">&#128203; Copy Message</button>'
+    +emailSection
+    +'<details style="margin-bottom:14px"><summary style="font-size:12px;font-weight:600;color:#2a4060;cursor:pointer;padding:6px 0">&#128203; Or copy message for WhatsApp / other channels</summary>'
+    +'<textarea id="_orNotifTa" style="width:100%;height:200px;padding:10px 12px;border:1px solid #c8d8ea;border-radius:6px;font-size:11.5px;font-family:Arial,sans-serif;resize:vertical;box-sizing:border-box;margin-top:8px" readonly>'+genericMsg+'</textarea>'
+    +'<button onclick="(function(){var ta=document.getElementById(\'_orNotifTa\');ta.select();document.execCommand(\'copy\');ta.setSelectionRange(0,0);this.textContent=\'Copied!\';}.call(this))" style="margin-top:6px;padding:6px 14px;background:#555;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer">Copy Message</button>'
+    +'</details>'
     +'<button onclick="document.getElementById(\'_orNotifModal\').style.display=\'none\'" style="padding:8px 14px;background:#eee;border:none;border-radius:6px;font-size:12px;cursor:pointer">Close</button>'
-    +'</div>'
     +'</div>';
   document.body.appendChild(modal);
 }

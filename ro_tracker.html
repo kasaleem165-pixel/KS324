@@ -654,6 +654,16 @@ function rotAdminShowDeptForm(dept){
   }
   h+='</div>';
 
+  h+='<div style="margin-bottom:16px"><label style="display:block;font-size:12px;font-weight:600;color:#2a4060;margin-bottom:4px">Notification Email Addresses <span style="font-weight:400;color:#888">(one per region — for automatic email drafts)</span></label>';
+  h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">';
+  for(var eri=0;eri<regions.length;eri++){
+    var erkey=regions[eri].key;
+    var email=(dept&&dept.emails&&dept.emails[erkey])||'';
+    h+='<div><span class="pw-label" style="font-weight:400;color:#555">'+rotEsc(regions[eri].name)+' Email</span>';
+    h+='<input type="email" id="adm-df-email-'+rotEsc(erkey)+'" value="'+rotEsc(email)+'" placeholder="dept@beaconhouse.edu.pk" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif;box-sizing:border-box"></div>';
+  }
+  h+='</div></div>';
+
   h+='<div style="display:flex;gap:10px">';
   h+='<button class="btn btn-primary" onclick="rotAdminSaveDept()">&#128190; Save Department</button>';
   h+='<button class="btn btn-grey" onclick="rotAdminCancelDeptForm()">Cancel</button>';
@@ -693,10 +703,17 @@ function rotAdminSaveDept(){
     pws[rkey]=inp?inp.value.trim():'';
   }
 
+  var emails={};
+  for(var eri=0;eri<regions.length;eri++){
+    var erkey=regions[eri].key;
+    var einp=document.getElementById('adm-df-email-'+erkey);
+    emails[erkey]=einp?einp.value.trim():'';
+  }
+
   if(_rotAdminEditKey){
     for(var i=0;i<depts.length;i++){
       if(depts[i].key===_rotAdminEditKey){
-        depts[i].name=name; depts[i].categories=selCats; depts[i].passwords=pws; break;
+        depts[i].name=name; depts[i].categories=selCats; depts[i].passwords=pws; depts[i].emails=emails; break;
       }
     }
   } else {
@@ -704,7 +721,7 @@ function rotAdminSaveDept(){
     var takenKeys={};
     for(var j=0;j<depts.length;j++) takenKeys[depts[j].key]=true;
     if(takenKeys[key]) key=key+'-'+Date.now().toString(36);
-    depts.push({key:key,name:name,categories:selCats,passwords:pws});
+    depts.push({key:key,name:name,categories:selCats,passwords:pws,emails:emails});
   }
 
   cfg.departments=depts;
