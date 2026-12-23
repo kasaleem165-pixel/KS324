@@ -30205,7 +30205,6 @@ function _supSendFollowupResponse(reviewKey, auditorName){
 }
 
 function _supOpenReview(reviewKey){
-  // Try to get sessionPath from the review record, then load session for per-obs comments
   var cfg=_csGetCfg();
   var reviewUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'.json';
   toast('Loading review form...');
@@ -30217,62 +30216,78 @@ function _supOpenReview(reviewKey){
       try{ rvData=JSON.parse(_csB64Dec(reviewFile.content.replace(/\s/g,''))); }catch(e){}
     }
     var sessionPath=rvData.sessionPath||'';
-    if(!sessionPath){ _supBuildReviewModal(reviewKey,rvData,[],{},{},[]); return; }
-    fetch(_csRepoBase(cfg)+'/contents/'+sessionPath,{headers:_csHdrs(cfg)})
-    .then(function(r){ return r.ok?r.json():null; })
-    .then(function(sessFile){
-      var obsIds=[];
-      var obsLookup={};
-      var sessData={};
-      if(sessFile&&sessFile.content){
-        try{
-          var sess=JSON.parse(_csB64Dec(sessFile.content.replace(/\s/g,'')));
-          var selIdsObj=sess.selIds||{};
-          if(DB&&DB.observations){ for(var _oi=0;_oi<DB.observations.length;_oi++){ obsLookup[DB.observations[_oi].id]=DB.observations[_oi]; } }
-          var sessionCustoms=sess.customs||[];
-          for(var _ci=0;_ci<sessionCustoms.length;_ci++){ obsLookup[sessionCustoms[_ci].id]=sessionCustoms[_ci]; }
-          var ordered=[];
-          if(sess.obsOrder){ ordered=ordered.concat(sess.obsOrder.repeated||[]).concat(sess.obsOrder.new||[]); }
-          for(var _si=0;_si<Object.keys(selIdsObj).length;_si++){ var _id=Object.keys(selIdsObj)[_si]; if(ordered.indexOf(_id)<0) ordered.push(_id); }
-          obsIds=ordered.filter(function(id){ return selIdsObj[id]; });
-          sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{},obsOrder:sess.obsOrder||{repeated:[],new:[]}};
-        }catch(e){}
-      }
-      var obsList=obsIds.map(function(id){ return obsLookup[id]||{id:id,title:id}; });
-      // Also fetch auditor reply file so review form can show replies inline
-      var replyUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_reply.json';
-      fetch(replyUrl,{headers:_csHdrs(cfg)})
-      .then(function(r){ return r.ok?r.json():null; })
-      .then(function(replyFile){
-        var replyData={};
-        if(replyFile&&replyFile.content){
-          try{ replyData=JSON.parse(_csB64Dec(replyFile.content.replace(/\s/g,''))); }catch(e){}
-        }
-        // Load this auditor's obs proposals — filter to pending proposals for this branch
-        var audSlug=sessionPath.split('/').pop().replace('.json','');
-        var spParts=sessionPath.split('/');
-        var brFolder=spParts.length>2?spParts[2]:'';
-        var brCode=brFolder?brFolder.split('_')[0]:'';
-        var propPath=_SESSIONS_ROOT+'/_system/obs_proposals_'+audSlug+'.json';
-        fetch(_csRepoBase(cfg)+'/contents/'+propPath,{headers:_csHdrs(cfg)})
-        .then(function(pr){ return pr.status===404?null:pr.json(); })
-        .then(function(propFile){
-          var allProps=[];
-          if(propFile&&propFile.content){ try{ allProps=JSON.parse(_csB64Dec(propFile.content.replace(/\s/g,''))); }catch(e){} }
-          var props=[];
-          for(var _pi=0;_pi<allProps.length;_pi++){
-            var _pp=allProps[_pi];
-            if(_pp.status==='pending'&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
-          }
-          _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
-        })
-        .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,[],audSlug); });
+    // HO review JSON may lack sessionPath if RO forwarded without loading from cloud.
+    // Fall back: fetch the base RO review JSON (strip _ho suffix) for sessionPath.
+    if(!sessionPath&&reviewKey.slice(-3)==='_ho'){
+      var roKey=reviewKey.slice(0,-3);
+      fetch(_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+roKey+'.json',{headers:_csHdrs(cfg)})
+      .then(function(r2){ return r2.ok?r2.json():null; })
+      .then(function(roFile){
+        var sp2='';
+        if(roFile&&roFile.content){ try{ sp2=JSON.parse(_csB64Dec(roFile.content.replace(/\s/g,''))).sessionPath||''; }catch(e2){} }
+        _supDoLoadSession(reviewKey,rvData,cfg,sp2);
       })
-      .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,{},sessData,[],''); });
-    })
-    .catch(function(){ _supBuildReviewModal(reviewKey,rvData,[],{}); });
+      .catch(function(){ _supDoLoadSession(reviewKey,rvData,cfg,''); });
+      return;
+    }
+    _supDoLoadSession(reviewKey,rvData,cfg,sessionPath);
   })
   .catch(function(){ _supBuildReviewModal(reviewKey,{},{},{}); });
+}
+
+function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
+  if(!sessionPath){ _supBuildReviewModal(reviewKey,rvData,[],{},{},[]); return; }
+  fetch(_csRepoBase(cfg)+'/contents/'+sessionPath,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(sessFile){
+    var obsIds=[];
+    var obsLookup={};
+    var sessData={};
+    if(sessFile&&sessFile.content){
+      try{
+        var sess=JSON.parse(_csB64Dec(sessFile.content.replace(/\s/g,'')));
+        var selIdsObj=sess.selIds||{};
+        if(DB&&DB.observations){ for(var _oi=0;_oi<DB.observations.length;_oi++){ obsLookup[DB.observations[_oi].id]=DB.observations[_oi]; } }
+        var sessionCustoms=sess.customs||[];
+        for(var _ci=0;_ci<sessionCustoms.length;_ci++){ obsLookup[sessionCustoms[_ci].id]=sessionCustoms[_ci]; }
+        var ordered=[];
+        if(sess.obsOrder){ ordered=ordered.concat(sess.obsOrder.repeated||[]).concat(sess.obsOrder.new||[]); }
+        for(var _si=0;_si<Object.keys(selIdsObj).length;_si++){ var _id=Object.keys(selIdsObj)[_si]; if(ordered.indexOf(_id)<0) ordered.push(_id); }
+        obsIds=ordered.filter(function(id){ return selIdsObj[id]; });
+        sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{},obsOrder:sess.obsOrder||{repeated:[],new:[]}};
+      }catch(e){}
+    }
+    var obsList=obsIds.map(function(id){ return obsLookup[id]||{id:id,title:id}; });
+    var replyUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_reply.json';
+    fetch(replyUrl,{headers:_csHdrs(cfg)})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(replyFile){
+      var replyData={};
+      if(replyFile&&replyFile.content){
+        try{ replyData=JSON.parse(_csB64Dec(replyFile.content.replace(/\s/g,''))); }catch(e){}
+      }
+      var audSlug=sessionPath.split('/').pop().replace('.json','');
+      var spParts=sessionPath.split('/');
+      var brFolder=spParts.length>2?spParts[2]:'';
+      var brCode=brFolder?brFolder.split('_')[0]:'';
+      var propPath=_SESSIONS_ROOT+'/_system/obs_proposals_'+audSlug+'.json';
+      fetch(_csRepoBase(cfg)+'/contents/'+propPath,{headers:_csHdrs(cfg)})
+      .then(function(pr){ return pr.status===404?null:pr.json(); })
+      .then(function(propFile){
+        var allProps=[];
+        if(propFile&&propFile.content){ try{ allProps=JSON.parse(_csB64Dec(propFile.content.replace(/\s/g,''))); }catch(e){} }
+        var props=[];
+        for(var _pi=0;_pi<allProps.length;_pi++){
+          var _pp=allProps[_pi];
+          if(_pp.status==='pending'&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
+        }
+        _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
+      })
+      .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,[],audSlug); });
+    })
+    .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,{},sessData,[],''); });
+  })
+  .catch(function(){ _supBuildReviewModal(reviewKey,rvData,[],{}); });
 }
 
 function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug){
