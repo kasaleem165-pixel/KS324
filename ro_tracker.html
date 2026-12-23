@@ -99,6 +99,16 @@ body{font-family:Inter,Arial,sans-serif;background:#f4f6f9;color:#2c3e50;min-hei
 .rp-center{background:#e8f0fb;color:#1a3557}
 .rp-north{background:#e9f7ef;color:#1a7a40}
 .rp-south{background:#fef3e2;color:#b7620a}
+.adm-tab-btn{padding:9px 18px;border:none;background:none;font-size:12.5px;font-weight:600;color:#666;cursor:pointer;border-bottom:3px solid transparent;font-family:Inter,sans-serif;transition:color .15s}
+.adm-tab-btn:hover{color:#1a3557}
+.adm-tab-active{color:#1a3557;border-bottom:3px solid #c8960c}
+.adm-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.adm-tbl th{background:#1a3557;color:#fff;padding:8px 12px;text-align:left;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+.adm-tbl td{padding:10px 12px;border-bottom:1px solid #eef2f7;vertical-align:top}
+.adm-tbl tr:nth-child(even) td{background:#f8fafd}
+.adm-form-panel{border:2px solid #c8960c;border-radius:8px;padding:20px;margin-top:16px;background:#fffdf4}
+.cat-cb-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px 20px;margin-bottom:14px}
+.cat-cb-label{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;padding:3px 0}
 </style>
 </head>
 <body>
@@ -161,39 +171,56 @@ body{font-family:Inter,Arial,sans-serif;background:#f4f6f9;color:#2c3e50;min-hei
   <button class="topbar-btn" onclick="rotLogout()">Sign Out</button>
 </div>
 <div class="wrap">
-  <div class="card">
-    <div class="card-title">&#9881; Admin Setup — Password Configuration</div>
-    <div id="admin-alert"></div>
-    <div style="font-size:11.5px;color:#888;margin-bottom:18px">Configure passwords for all accounts. Each department has 3 passwords — one per region. Regional Heads see their region only.</div>
+  <div id="admin-alert"></div>
+  <!-- Admin tabs -->
+  <div style="display:flex;border-bottom:2px solid #dde2ea;margin-bottom:20px;background:#fff;border-radius:8px 8px 0 0;overflow:hidden">
+    <button id="adm-tab-btn-depts" class="adm-tab-btn adm-tab-active" onclick="rotAdminTab('depts')">&#127970; Departments</button>
+    <button id="adm-tab-btn-heads" class="adm-tab-btn" onclick="rotAdminTab('heads')">&#127963; Regional Heads</button>
+    <button id="adm-tab-btn-apw"   class="adm-tab-btn" onclick="rotAdminTab('apw')">&#128274; Admin Password</button>
+  </div>
 
-    <div class="section-hdr">Administrator</div>
-    <div class="form-row">
-      <label>Admin Password</label>
-      <input type="text" id="adm-admin-pw" placeholder="e.g. Admin@ROT2026" autocomplete="off" style="max-width:280px">
-    </div>
-
-    <div class="section-hdr">Regional Head Passwords</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:18px">
-      <div>
-        <span class="pw-label">Center Regional Head</span>
-        <input type="text" id="adm-rh-center" placeholder="e.g. RHCenter@2026" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif">
+  <!-- Tab: Departments -->
+  <div id="adm-tab-depts">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+        <div class="card-title" style="margin:0">&#127970; Departments</div>
+        <button class="btn btn-primary btn-sm" onclick="rotAdminShowAddDept()">&#10010; Add Department</button>
       </div>
-      <div>
-        <span class="pw-label">North Regional Head</span>
-        <input type="text" id="adm-rh-north" placeholder="e.g. RHNorth@2026" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif">
-      </div>
-      <div>
-        <span class="pw-label">South Regional Head</span>
-        <input type="text" id="adm-rh-south" placeholder="e.g. RHSouth@2026" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif">
+      <div id="adm-dept-list"></div>
+      <div id="adm-dept-form" style="display:none"></div>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-grey btn-sm" onclick="rotAdminLoad()">&#8635; Load from Cloud</button>
+        <button class="btn btn-primary btn-sm" onclick="rotAdminSaveToCloud()">&#128190; Save to Cloud</button>
       </div>
     </div>
+  </div>
 
-    <div class="section-hdr">Department Passwords (by Region)</div>
-    <div id="adm-dept-grid"></div>
+  <!-- Tab: Regional Heads -->
+  <div id="adm-tab-heads" style="display:none">
+    <div class="card">
+      <div class="card-title">&#127963; Regional Head Passwords</div>
+      <div style="font-size:11.5px;color:#888;margin-bottom:18px">Each Regional Head sees only their region&#39;s dashboard (read-only).</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:20px">
+        <div><span class="pw-label">Center Regional Head</span>
+          <input type="text" id="adm-rh-center" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif"></div>
+        <div><span class="pw-label">North Regional Head</span>
+          <input type="text" id="adm-rh-north" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif"></div>
+        <div><span class="pw-label">South Regional Head</span>
+          <input type="text" id="adm-rh-south" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif"></div>
+      </div>
+      <button class="btn btn-primary" onclick="rotAdminSaveHeads()">&#128190; Save Regional Head Passwords</button>
+    </div>
+  </div>
 
-    <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn btn-grey btn-sm" onclick="rotAdminLoad()">&#8635; Load from Cloud</button>
-      <button class="btn btn-primary" onclick="rotAdminSave()">&#128190; Save to Cloud</button>
+  <!-- Tab: Admin Password -->
+  <div id="adm-tab-apw" style="display:none">
+    <div class="card">
+      <div class="card-title">&#128274; Administrator Password</div>
+      <div class="form-row">
+        <label>Admin Password</label>
+        <input type="text" id="adm-admin-pw" autocomplete="off" style="max-width:280px" placeholder="e.g. Admin@ROT2026">
+      </div>
+      <button class="btn btn-primary" onclick="rotAdminSaveAdminPw()">&#128190; Save Admin Password</button>
     </div>
   </div>
 </div>
@@ -289,6 +316,21 @@ var ROT_DEFAULT_DEPTS = [
 ];
 
 var ROT_REGIONS = ['Center','North','South'];
+
+var ROT_CATEGORIES = [
+  'Branch Imprest, Payments & Accounts',
+  'Cash and Bank',
+  'Recruitment, Payroll & Employee Record',
+  'Student Record',
+  'Fixed Assets',
+  'Library',
+  'Science Laboratory',
+  'Safety & Security',
+  'Wellbeing Programme',
+  'Others'
+];
+
+var _rotAdminEditKey = null;
 
 // In-memory state
 var _rotToken    = '';
@@ -481,73 +523,232 @@ function rotAdminLoad(){
 }
 
 function rotAdminRender(cfg){
-  document.getElementById('adm-admin-pw').value=cfg.adminPassword||'Admin@ROT2026';
+  // Populate Regional Heads tab
   var regions=cfg.regions||rotDefaultConfig().regions;
   for(var ri=0;ri<regions.length;ri++){
     var el=document.getElementById('adm-rh-'+regions[ri].key);
     if(el) el.value=regions[ri].headPassword||'';
   }
-  var depts=cfg.departments||ROT_DEFAULT_DEPTS;
-  // Build grid: header row + dept rows
-  var h='<div style="border:1px solid #dde2ea;border-radius:8px;overflow:hidden">';
-  // Header
-  h+='<div style="display:grid;grid-template-columns:180px 1fr 1fr 1fr;background:#1a3557;color:#fff">';
-  h+='<div style="padding:8px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px">Department</div>';
-  for(var ri2=0;ri2<regions.length;ri2++){
-    h+='<div style="padding:8px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px">'+rotEsc(regions[ri2].name)+' Password</div>';
-  }
-  h+='</div>';
-  for(var di=0;di<depts.length;di++){
-    var d=depts[di];
-    var bg=di%2===0?'#fff':'#f8fafd';
-    h+='<div style="display:grid;grid-template-columns:180px 1fr 1fr 1fr;border-top:1px solid #eef2f7;background:'+bg+'">';
-    h+='<div style="padding:10px 12px;font-size:12.5px;font-weight:600;color:#2a4060;display:flex;align-items:center">'+rotEsc(d.name)+'</div>';
-    for(var rj=0;rj<regions.length;rj++){
-      var rkey=regions[rj].key;
-      var curPw=(d.passwords&&d.passwords[rkey])||'';
-      h+='<div style="padding:8px 10px"><input type="text" id="adm-dept-'+rotEsc(d.key)+'-'+rotEsc(rkey)+'" value="'+rotEsc(curPw)+'" autocomplete="off" style="width:100%;padding:6px 9px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif"></div>';
-    }
-    h+='</div>';
-  }
-  h+='</div>';
-  document.getElementById('adm-dept-grid').innerHTML=h;
+  // Populate Admin Password tab
+  var apwEl=document.getElementById('adm-admin-pw');
+  if(apwEl) apwEl.value=cfg.adminPassword||'Admin@ROT2026';
+  // Render departments tab
+  rotAdminDeptList();
 }
 
-function rotAdminSave(){
+function rotAdminTab(tab){
+  var tabs=['depts','heads','apw'];
+  for(var i=0;i<tabs.length;i++){
+    var el=document.getElementById('adm-tab-'+tabs[i]);
+    var btn=document.getElementById('adm-tab-btn-'+tabs[i]);
+    if(el) el.style.display=(tabs[i]===tab)?'':'none';
+    if(btn) btn.className='adm-tab-btn'+(tabs[i]===tab?' adm-tab-active':'');
+  }
+}
+
+function rotAdminDeptList(){
+  var cfg=_rotConfig||rotDefaultConfig();
+  var depts=cfg.departments||[];
+  var el=document.getElementById('adm-dept-list');
+  if(!el) return;
+  if(!depts.length){
+    el.innerHTML='<div style="color:#888;font-size:12px;padding:12px 0">No departments configured. Click Add Department to create one.</div>';
+    return;
+  }
+  var h='<div style="overflow-x:auto"><table class="adm-tbl"><thead><tr>';
+  h+='<th>Department</th><th>Categories</th><th>Center Pwd</th><th>North Pwd</th><th>South Pwd</th><th>Actions</th>';
+  h+='</tr></thead><tbody>';
+  for(var i=0;i<depts.length;i++){
+    var d=depts[i];
+    var cats=(d.categories||[]).join(', ')||'—';
+    var pws=d.passwords||{};
+    h+='<tr>';
+    h+='<td style="font-weight:600;color:#1a3557;white-space:nowrap">'+rotEsc(d.name)+'</td>';
+    h+='<td style="font-size:11px;color:#555">'+rotEsc(cats)+'</td>';
+    h+='<td style="font-family:monospace;font-size:11px;color:#2a9d8f">'+rotEsc(pws.center||'—')+'</td>';
+    h+='<td style="font-family:monospace;font-size:11px;color:#2a9d8f">'+rotEsc(pws.north||'—')+'</td>';
+    h+='<td style="font-family:monospace;font-size:11px;color:#2a9d8f">'+rotEsc(pws.south||'—')+'</td>';
+    h+='<td style="white-space:nowrap">';
+    h+='<button class="btn btn-grey btn-sm" onclick="rotAdminEditDept(\''+rotEsc(d.key)+'\')" style="margin-right:4px">Edit</button>';
+    h+='<button class="btn btn-sm" onclick="rotAdminDeleteDept(\''+rotEsc(d.key)+'\')" style="background:#e74c3c;color:#fff">Delete</button>';
+    h+='</td></tr>';
+  }
+  h+='</tbody></table></div>';
+  el.innerHTML=h;
+}
+
+function rotAdminShowAddDept(){
+  _rotAdminEditKey=null;
+  rotAdminShowDeptForm(null);
+}
+
+function rotAdminEditDept(key){
+  _rotAdminEditKey=key;
+  var cfg=_rotConfig||rotDefaultConfig();
+  var depts=cfg.departments||[];
+  var dept=null;
+  for(var i=0;i<depts.length;i++){ if(depts[i].key===key){ dept=depts[i]; break; } }
+  rotAdminShowDeptForm(dept);
+}
+
+function rotAdminShowDeptForm(dept){
+  var cfg=_rotConfig||rotDefaultConfig();
+  var depts=cfg.departments||[];
+  var regions=cfg.regions||rotDefaultConfig().regions;
+  var isEdit=!!dept;
+
+  // Track taken categories (by other depts)
+  var taken={};
+  var takenBy={};
+  for(var i=0;i<depts.length;i++){
+    var d=depts[i];
+    if(dept&&d.key===dept.key) continue;
+    for(var j=0;j<(d.categories||[]).length;j++){
+      taken[d.categories[j]]=true;
+      takenBy[d.categories[j]]=d.name;
+    }
+  }
+
+  var catSet={};
+  var existCats=(dept&&dept.categories)||[];
+  for(var ci=0;ci<existCats.length;ci++) catSet[existCats[ci]]=true;
+
+  var h='<div class="adm-form-panel">';
+  h+='<div style="font-size:14px;font-weight:700;color:#1a3557;margin-bottom:16px">'+(isEdit?'&#9998; Edit Department':'&#10010; Add New Department')+'</div>';
+
+  h+='<div class="form-row"><label>Department Name</label>';
+  h+='<input type="text" id="adm-df-name" value="'+rotEsc((dept&&dept.name)||'')+'" placeholder="e.g. Finance &amp; Accounts" style="max-width:320px"></div>';
+
+  h+='<div style="margin-bottom:14px"><label style="display:block;font-size:12px;font-weight:600;color:#2a4060;margin-bottom:8px">Assign Categories <span style="font-weight:400;color:#888">(greyed out = already assigned to another dept)</span></label>';
+  h+='<div class="cat-cb-grid">';
+  for(var ri=0;ri<ROT_CATEGORIES.length;ri++){
+    var cat=ROT_CATEGORIES[ri];
+    var isTaken=taken[cat];
+    var takenNote=isTaken?' <span style="color:#e67e22;font-size:10px">('+rotEsc(takenBy[cat])+')</span>':'';
+    var checked=catSet[cat]?'checked':'';
+    var disabled=isTaken?'disabled':'';
+    var style=isTaken?'opacity:.45;cursor:not-allowed':'cursor:pointer';
+    h+='<label class="cat-cb-label" style="'+style+'">';
+    h+='<input type="checkbox" id="adm-df-cat-'+ri+'" value="'+rotEsc(cat)+'" '+checked+' '+disabled+'> ';
+    h+=rotEsc(cat)+takenNote+'</label>';
+  }
+  h+='</div></div>';
+
+  h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px">';
+  for(var rri=0;rri<regions.length;rri++){
+    var rkey=regions[rri].key;
+    var rpw=(dept&&dept.passwords&&dept.passwords[rkey])||'';
+    h+='<div><span class="pw-label">'+rotEsc(regions[rri].name)+' Password</span>';
+    h+='<input type="text" id="adm-df-pw-'+rotEsc(rkey)+'" value="'+rotEsc(rpw)+'" autocomplete="off" style="width:100%;padding:7px 10px;border:1px solid #c8d8ea;border-radius:5px;font-size:12px;font-family:Inter,sans-serif"></div>';
+  }
+  h+='</div>';
+
+  h+='<div style="display:flex;gap:10px">';
+  h+='<button class="btn btn-primary" onclick="rotAdminSaveDept()">&#128190; Save Department</button>';
+  h+='<button class="btn btn-grey" onclick="rotAdminCancelDeptForm()">Cancel</button>';
+  h+='</div></div>';
+
+  var formEl=document.getElementById('adm-dept-form');
+  formEl.innerHTML=h;
+  formEl.style.display='';
+  try{ formEl.scrollIntoView({behavior:'smooth',block:'nearest'}); }catch(e){}
+}
+
+function rotAdminCancelDeptForm(){
+  var formEl=document.getElementById('adm-dept-form');
+  formEl.style.display='none';
+  formEl.innerHTML='';
+  _rotAdminEditKey=null;
+}
+
+function rotAdminSaveDept(){
+  var cfg=_rotConfig||rotDefaultConfig();
+  var depts=cfg.departments?cfg.departments.slice():[];
+  var regions=cfg.regions||rotDefaultConfig().regions;
+
+  var name=document.getElementById('adm-df-name').value.trim();
+  if(!name){ rotAlert('admin-alert','Department name is required.','err'); return; }
+
+  var selCats=[];
+  for(var ri=0;ri<ROT_CATEGORIES.length;ri++){
+    var cb=document.getElementById('adm-df-cat-'+ri);
+    if(cb&&!cb.disabled&&cb.checked) selCats.push(ROT_CATEGORIES[ri]);
+  }
+
+  var pws={};
+  for(var rri=0;rri<regions.length;rri++){
+    var rkey=regions[rri].key;
+    var inp=document.getElementById('adm-df-pw-'+rkey);
+    pws[rkey]=inp?inp.value.trim():'';
+  }
+
+  if(_rotAdminEditKey){
+    for(var i=0;i<depts.length;i++){
+      if(depts[i].key===_rotAdminEditKey){
+        depts[i].name=name; depts[i].categories=selCats; depts[i].passwords=pws; break;
+      }
+    }
+  } else {
+    var key=rotDeptKey(name);
+    var takenKeys={};
+    for(var j=0;j<depts.length;j++) takenKeys[depts[j].key]=true;
+    if(takenKeys[key]) key=key+'-'+Date.now().toString(36);
+    depts.push({key:key,name:name,categories:selCats,passwords:pws});
+  }
+
+  cfg.departments=depts;
+  _rotConfig=cfg;
+  rotAdminCancelDeptForm();
+  rotAdminDeptList();
+  rotAlert('admin-alert','Department saved locally. Click Save to Cloud to persist.','ok');
+}
+
+function rotAdminDeleteDept(key){
+  var cfg=_rotConfig||rotDefaultConfig();
+  var depts=cfg.departments||[];
+  var deptName='';
+  for(var i=0;i<depts.length;i++){ if(depts[i].key===key){ deptName=depts[i].name; break; } }
+  if(!confirm('Delete "'+deptName+'"?\n\nThis removes their login access. Tracking data already saved is not affected.')) return;
+  cfg.departments=[];
+  for(var j=0;j<depts.length;j++){ if(depts[j].key!==key) cfg.departments.push(depts[j]); }
+  _rotConfig=cfg;
+  rotAdminDeptList();
+  rotAlert('admin-alert','Department deleted. Click Save to Cloud to persist.','ok');
+}
+
+function rotDeptKey(name){
+  return name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').substring(0,20);
+}
+
+function rotAdminSaveHeads(){
   var cfg=_rotConfig||rotDefaultConfig();
   var regions=cfg.regions||rotDefaultConfig().regions;
-  var depts=cfg.departments||ROT_DEFAULT_DEPTS;
-
-  // Read admin pw
-  cfg.adminPassword=document.getElementById('adm-admin-pw').value.trim()||cfg.adminPassword;
-
-  // Read regional head pws
   for(var ri=0;ri<regions.length;ri++){
     var el=document.getElementById('adm-rh-'+regions[ri].key);
     if(el) regions[ri].headPassword=el.value.trim()||regions[ri].headPassword;
   }
   cfg.regions=regions;
+  _rotConfig=cfg;
+  rotAdminSaveToCloud();
+}
 
-  // Read dept pws
-  var newDepts=[];
-  for(var di=0;di<depts.length;di++){
-    var d=depts[di];
-    var newPws={};
-    for(var rj=0;rj<regions.length;rj++){
-      var rkey=regions[rj].key;
-      var inp=document.getElementById('adm-dept-'+d.key+'-'+rkey);
-      newPws[rkey]=inp?inp.value.trim():(d.passwords&&d.passwords[rkey])||'';
-    }
-    newDepts.push({key:d.key,name:d.name,categories:d.categories||[],passwords:newPws});
-  }
-  cfg.departments=newDepts;
+function rotAdminSaveAdminPw(){
+  var cfg=_rotConfig||rotDefaultConfig();
+  var pw=document.getElementById('adm-admin-pw').value.trim();
+  if(!pw){ rotAlert('admin-alert','Admin password cannot be empty.','err'); return; }
+  cfg.adminPassword=pw;
+  _rotConfig=cfg;
+  rotAdminSaveToCloud();
+}
 
+function rotAdminSaveToCloud(){
+  var cfg=_rotConfig||rotDefaultConfig();
   rotAlert('admin-alert','Saving...','warn');
   rotFetchFile(ROT_SYS+'/ro_tracker_config.json').then(function(f){
     var sha=f?f.sha:null;
-    return rotSaveFile(ROT_SYS+'/ro_tracker_config.json', cfg, sha);
+    return rotSaveFile(ROT_SYS+'/ro_tracker_config.json',cfg,sha);
   }).then(function(r){
-    if(r&&r.ok){ _rotConfig=cfg; rotAlert('admin-alert','&#10003; Config saved to cloud.','ok'); }
+    if(r&&r.ok){ rotAlert('admin-alert','&#10003; Saved to cloud.','ok'); }
     else { rotAlert('admin-alert','&#10007; Save failed. Check token permissions.','err'); }
   }).catch(function(){ rotAlert('admin-alert','&#10007; Network error.','err'); });
 }
