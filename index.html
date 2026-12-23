@@ -31456,6 +31456,7 @@ function showAdminPanel(){
     +'<button id="_apTab_formula" onclick="_adminSetTab(\'formula\')" style="padding:11px 18px;border:none;border-bottom:3px solid transparent;background:none;font-size:12.5px;font-weight:700;color:#666;cursor:pointer;font-family:Inter,sans-serif">&#9881; Formula Settings</button>'
     +'<button id="_apTab_branches" onclick="_adminSetTab(\'branches\')" style="padding:11px 18px;border:none;border-bottom:3px solid transparent;background:none;font-size:12.5px;font-weight:700;color:#666;cursor:pointer;font-family:Inter,sans-serif">&#127968; Branches</button>'
     +'<button id="_apTab_actlog" onclick="_adminSetTab(\'actlog\')" style="padding:11px 18px;border:none;border-bottom:3px solid transparent;background:none;font-size:12.5px;font-weight:700;color:#666;cursor:pointer;font-family:Inter,sans-serif">&#128196; Activity Log</button>'
+    +'<button id="_apTab_analytics" onclick="_adminSetTab(\'analytics\')" style="padding:11px 18px;border:none;border-bottom:3px solid transparent;background:none;font-size:12.5px;font-weight:700;color:#666;cursor:pointer;font-family:Inter,sans-serif">&#128200; Analytics</button>'
     +'</div>'
     +'<div id="_apContent" style="flex:1;overflow-y:auto;padding:20px"></div>';
   document.body.appendChild(el);
@@ -31465,7 +31466,7 @@ function showAdminPanel(){
 
 function _adminSetTab(tab){
   _adminTab=tab;
-  var tabs=['users','cloud','links','system','formula','branches','actlog'];
+  var tabs=['users','cloud','links','system','formula','branches','actlog','analytics'];
   for(var i=0;i<tabs.length;i++){
     var btn=document.getElementById('_apTab_'+tabs[i]);
     if(!btn) continue;
@@ -31486,6 +31487,7 @@ function _adminSetTab(tab){
   else if(tab==='formula') _adminRenderFormulaSettings(c);
   else if(tab==='branches') _adminRenderBranches(c);
   else if(tab==='actlog') _adminRenderActLog(c);
+  else if(tab==='analytics') _adminRenderAnalytics(c);
 }
 
 // ── Admin Tab: Users ──────────────────────────────────────────────────────────
@@ -33389,6 +33391,381 @@ function _ocGetLocalQueue(){
 
 function _ocSaveLocalQueue(arr){
   try{ localStorage.setItem(_OC_LOCAL_KEY, JSON.stringify(arr)); }catch(e){}
+}
+
+// ── Admin Tab: Analytics ──────────────────────────────────────────────────────
+
+function _adminRenderAnalytics(c){
+  c.innerHTML='<div style="max-width:960px;margin:0 auto"><div style="font-size:13px;color:#888;padding:30px 0;text-align:center">&#128200; Loading analytics data...</div></div>';
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){
+    c.innerHTML='<div style="max-width:960px;margin:0 auto;padding:30px"><div style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:14px 18px;color:#856404">Cloud Settings not configured. Go to Cloud Setup tab and save your GitHub token first.</div></div>';
+    return;
+  }
+  _analLoadData(cfg, function(data){
+    _analRender(c, cfg, data);
+  });
+}
+
+function _analLoadData(cfg, cb){
+  // Step 1: load user list to get auditor slugs
+  var usersUrl=_csRepoBase(cfg)+'/contents/'+_SYS_ROOT+'/_system/users.json';
+  fetch(usersUrl,{headers:_csHdrs(cfg)})
+  .then(function(r){ return r.json(); })
+  .then(function(f){
+    var users=[];
+    if(f&&f.content){
+      try{ users=JSON.parse(_csB64Dec(f.content.replace(/\s/g,''))); }catch(e){}
+    }
+    // Step 2: for each auditor fetch their issued index
+    var auditors=[];
+    for(var i=0;i<users.length;i++){
+      var u=users[i];
+      if(u.role==='auditor'||u.role==='viewer') auditors.push(u);
+      else if(u.username) auditors.push(u); // include all named users
+    }
+    // Deduplicate by username
+    var seen={};
+    var uniq=[];
+    for(var j=0;j<auditors.length;j++){
+      var slug=_analSlug(auditors[j].username||auditors[j].name||'');
+      if(slug&&!seen[slug]){ seen[slug]=true; uniq.push({name:auditors[j].name||auditors[j].username,slug:slug,role:auditors[j].role}); }
+    }
+    if(!uniq.length){ cb({users:users,issued:[],byAuditor:{},error:'No named users found'}); return; }
+    // Fetch issued indexes in parallel
+    var fetches=[];
+    for(var k=0;k<uniq.length;k++){
+      fetches.push(_analFetchIssuedIndex(cfg, uniq[k]));
+    }
+    Promise.all(fetches).then(function(results){
+      var allIssued=[];
+      var byAuditor={};
+      for(var m=0;m<uniq.length;m++){
+        var entries=results[m]||[];
+        byAuditor[uniq[m].slug]={name:uniq[m].name,slug:uniq[m].slug,role:uniq[m].role,reports:entries};
+        for(var n=0;n<entries.length;n++) allIssued.push(entries[n]);
+      }
+      // Sort by issuedAt desc
+      allIssued.sort(function(a,b){ return (b.issuedAt||'').localeCompare(a.issuedAt||''); });
+      cb({users:users,issued:allIssued,byAuditor:byAuditor});
+    }).catch(function(e){ cb({users:users,issued:[],byAuditor:{},error:e.message}); });
+  }).catch(function(e){ cb({users:[],issued:[],byAuditor:{},error:e.message}); });
+}
+
+function _analFetchIssuedIndex(cfg, auditor){
+  var url=_csRepoBase(cfg)+'/contents/'+_SESSIONS_ROOT+'/_system/issued_'+auditor.slug+'.json';
+  return fetch(url,{headers:_csHdrs(cfg)})
+  .then(function(r){ if(!r.ok) return []; return r.json(); })
+  .then(function(f){
+    if(!f||!f.content) return [];
+    try{
+      var arr=JSON.parse(_csB64Dec(f.content.replace(/\s/g,'')));
+      // Stamp auditor info on each entry
+      for(var i=0;i<arr.length;i++){
+        arr[i]._auditorName=auditor.name;
+        arr[i]._auditorSlug=auditor.slug;
+      }
+      return arr;
+    }catch(e){ return []; }
+  }).catch(function(){ return []; });
+}
+
+function _analSlug(name){
+  return (name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+}
+
+function _analRender(c, cfg, data){
+  var issued=data.issued||[];
+  var byAuditor=data.byAuditor||{};
+
+  // ── Aggregate stats ──────────────────────────────────────────────────────
+  var totalReports=issued.length;
+  var branchSet={};
+  var byRegion={};
+  var byYear={};
+  var byAuditorCount={};
+  var recentTen=issued.slice(0,10);
+
+  for(var i=0;i<issued.length;i++){
+    var rpt=issued[i];
+    if(rpt.brcode) branchSet[rpt.brcode]=true;
+    var reg=rpt.region||'Unknown';
+    byRegion[reg]=(byRegion[reg]||0)+1;
+    var yr=rpt.year||(rpt.issuedAt?rpt.issuedAt.substring(0,4):'Unknown');
+    byYear[yr]=(byYear[yr]||0)+1;
+    var aSlug=rpt._auditorSlug||'unknown';
+    byAuditorCount[aSlug]=(byAuditorCount[aSlug]||0)+1;
+  }
+  var totalBranches=Object.keys(branchSet).length;
+  var totalAuditors=Object.keys(byAuditor).length;
+
+  // ── HTML ─────────────────────────────────────────────────────────────────
+  var h='<div style="max-width:960px;margin:0 auto">';
+
+  // Header
+  h+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">';
+  h+='<div><div style="font-size:16px;font-weight:700;color:#1a3a5c">&#128200; Audit Analytics</div>';
+  h+='<div style="font-size:11px;color:#888;margin-top:2px">Data from DEV cloud sessions &mdash; '+_SESSIONS_ROOT+'</div></div>';
+  h+='<button onclick="_adminRenderAnalytics(document.getElementById(\'_apContent\'))" style="padding:6px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#8635; Refresh</button>';
+  h+='</div>';
+
+  if(data.error&&!totalReports){
+    h+='<div style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:14px 18px;color:#856404;margin-bottom:16px">'+esc(data.error)+'</div>';
+  }
+
+  // ── KPI tiles ──
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px">';
+  h+=_analTile('&#128196;','Reports Issued',totalReports,'#1a3a5c','#e8f0fb');
+  h+=_analTile('&#127968;','Branches Audited',totalBranches,'#1a6030','#e8f8ee');
+  h+=_analTile('&#128100;','Active Auditors',totalAuditors,'#7a3a00','#fff3e0');
+  h+=_analTile('&#127758;','Regions Covered',Object.keys(byRegion).length,'#5a1a7a','#f3e8fb');
+  h+='</div>';
+
+  // ── Two-column: Region breakdown + Year breakdown ──
+  h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px">';
+
+  // Region chart
+  h+='<div style="background:#fff;border:1px solid #dde6f0;border-radius:8px;padding:16px">';
+  h+='<div style="font-size:12px;font-weight:700;color:#1a3a5c;margin-bottom:12px">Reports by Region</div>';
+  if(!Object.keys(byRegion).length){
+    h+='<div style="color:#aaa;font-size:11.5px">No data yet</div>';
+  } else {
+    var regMax=0;
+    var regKeys=Object.keys(byRegion);
+    for(var ri=0;ri<regKeys.length;ri++) if(byRegion[regKeys[ri]]>regMax) regMax=byRegion[regKeys[ri]];
+    for(var ri2=0;ri2<regKeys.length;ri2++){
+      var regK=regKeys[ri2];
+      var regV=byRegion[regK];
+      var regPct=regMax?Math.round(regV/regMax*100):0;
+      var regCol=regK==='Center'?'#1a3a5c':(regK==='North'?'#1a6030':(regK==='South'?'#c9962a':'#888'));
+      h+='<div style="margin-bottom:8px">';
+      h+='<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px"><span style="font-weight:600;color:#2a4060">'+esc(regK)+'</span><span style="color:#555;font-weight:700">'+regV+'</span></div>';
+      h+='<div style="background:#f0f4f8;border-radius:3px;height:10px"><div style="background:'+regCol+';border-radius:3px;height:10px;width:'+regPct+'%;transition:width .4s"></div></div>';
+      h+='</div>';
+    }
+  }
+  h+='</div>';
+
+  // Year chart
+  h+='<div style="background:#fff;border:1px solid #dde6f0;border-radius:8px;padding:16px">';
+  h+='<div style="font-size:12px;font-weight:700;color:#1a3a5c;margin-bottom:12px">Reports by Year</div>';
+  if(!Object.keys(byYear).length){
+    h+='<div style="color:#aaa;font-size:11.5px">No data yet</div>';
+  } else {
+    var yrKeys=Object.keys(byYear).sort();
+    var yrMax=0;
+    for(var yi=0;yi<yrKeys.length;yi++) if(byYear[yrKeys[yi]]>yrMax) yrMax=byYear[yrKeys[yi]];
+    for(var yi2=0;yi2<yrKeys.length;yi2++){
+      var yrK=yrKeys[yi2];
+      var yrV=byYear[yrK];
+      var yrPct=yrMax?Math.round(yrV/yrMax*100):0;
+      h+='<div style="margin-bottom:8px">';
+      h+='<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px"><span style="font-weight:600;color:#2a4060">'+esc(yrK)+'</span><span style="color:#555;font-weight:700">'+yrV+'</span></div>';
+      h+='<div style="background:#f0f4f8;border-radius:3px;height:10px"><div style="background:#2471a3;border-radius:3px;height:10px;width:'+yrPct+'%;transition:width .4s"></div></div>';
+      h+='</div>';
+    }
+  }
+  h+='</div>';
+  h+='</div>'; // end two-col
+
+  // ── Auditor leaderboard ──
+  h+='<div style="background:#fff;border:1px solid #dde6f0;border-radius:8px;padding:16px;margin-bottom:22px">';
+  h+='<div style="font-size:12px;font-weight:700;color:#1a3a5c;margin-bottom:12px">Auditor Report Count</div>';
+  var audSlugs=Object.keys(byAuditor);
+  if(!audSlugs.length){
+    h+='<div style="color:#aaa;font-size:11.5px">No auditors found</div>';
+  } else {
+    // Sort by report count desc
+    audSlugs.sort(function(a,b){ return (byAuditorCount[b]||0)-(byAuditorCount[a]||0); });
+    var audMax=byAuditorCount[audSlugs[0]]||1;
+    h+='<div style="display:grid;gap:8px">';
+    for(var ai=0;ai<audSlugs.length;ai++){
+      var aSlug2=audSlugs[ai];
+      var aObj=byAuditor[aSlug2];
+      var aCnt=byAuditorCount[aSlug2]||0;
+      var aPct=audMax?Math.round(aCnt/audMax*100):0;
+      var aReports=aObj.reports||[];
+      var aLast=aReports.length?aReports[aReports.length-1].issuedAt||'':'' ;
+      // find most recent
+      for(var arj=0;arj<aReports.length;arj++) if((aReports[arj].issuedAt||'')>aLast) aLast=aReports[arj].issuedAt||'';
+      var aRole=_roleLabel(aObj.role||'auditor');
+      h+='<div style="display:flex;align-items:center;gap:10px">';
+      h+='<div style="min-width:140px;font-size:11.5px;font-weight:600;color:#2a4060">'+esc(aObj.name||aSlug2)+'</div>';
+      h+='<div style="flex:1;background:#f0f4f8;border-radius:3px;height:12px"><div style="background:#1a3a5c;border-radius:3px;height:12px;width:'+aPct+'%"></div></div>';
+      h+='<div style="font-size:11.5px;font-weight:700;color:#1a3a5c;min-width:30px;text-align:right">'+aCnt+'</div>';
+      h+='<div style="font-size:10px;color:#aaa;min-width:85px;text-align:right">'+(aLast?aLast.substring(0,10):'No reports')+'</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  h+='</div>';
+
+  // ── Recent reports table ──
+  h+='<div style="background:#fff;border:1px solid #dde6f0;border-radius:8px;padding:16px;margin-bottom:22px">';
+  h+='<div style="font-size:12px;font-weight:700;color:#1a3a5c;margin-bottom:12px">Recent Reports (last 10 issued)</div>';
+  if(!recentTen.length){
+    h+='<div style="color:#aaa;font-size:11.5px">No reports issued yet</div>';
+  } else {
+    h+='<table style="width:100%;border-collapse:collapse;font-size:11.5px">';
+    h+='<thead><tr style="background:#f0f4f8">';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">#</th>';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">Branch</th>';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">Region</th>';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">Year</th>';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">Auditor</th>';
+    h+='<th style="padding:7px 10px;text-align:left;font-weight:700;color:#2a4060;border-bottom:2px solid #dde6f0">Issued</th>';
+    h+='</tr></thead><tbody>';
+    for(var ti=0;ti<recentTen.length;ti++){
+      var r=recentTen[ti];
+      var trBg=ti%2===0?'#fff':'#f8fafd';
+      h+='<tr style="background:'+trBg+'">';
+      h+='<td style="padding:6px 10px;color:#888">'+(ti+1)+'</td>';
+      h+='<td style="padding:6px 10px;font-weight:600;color:#1a3a5c">'+esc(r.brcode||'')+'</td>';
+      h+='<td style="padding:6px 10px;color:#555">'+esc(r.region||'—')+'</td>';
+      h+='<td style="padding:6px 10px;color:#555">'+esc(r.year||'—')+'</td>';
+      h+='<td style="padding:6px 10px;color:#555">'+esc(r._auditorName||'—')+'</td>';
+      h+='<td style="padding:6px 10px;color:#555">'+(r.issuedAt?r.issuedAt.substring(0,10):'—')+'</td>';
+      h+='</tr>';
+    }
+    h+='</tbody></table>';
+  }
+  h+='</div>';
+
+  // ── Observation Frequency Analysis (on-demand) ──
+  h+='<div id="_analObsSection" style="background:#fff;border:1px solid #dde6f0;border-radius:8px;padding:16px;margin-bottom:22px">';
+  h+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
+  h+='<div><div style="font-size:12px;font-weight:700;color:#1a3a5c">Observation Frequency Analysis</div>';
+  h+='<div style="font-size:10.5px;color:#888;margin-top:2px">Which observations appear most across all branch reports</div></div>';
+  h+='<button onclick="_analLoadObsFreq()" style="padding:6px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128269; Load Analysis</button>';
+  h+='</div>';
+  h+='<div id="_analObsBody" style="color:#aaa;font-size:11.5px">Click Load Analysis to fetch and analyse all issued session files. This may take 30&ndash;60 seconds for large datasets.</div>';
+  h+='</div>';
+
+  h+='</div>'; // end max-width wrapper
+  c.innerHTML=h;
+
+  // Store cfg for obs freq analysis
+  window._analCfg=cfg;
+  window._analData=data;
+}
+
+function _analTile(icon, label, value, color, bg){
+  return '<div style="background:'+bg+';border:1px solid '+color+'22;border-radius:8px;padding:14px 16px;text-align:center">'
+    +'<div style="font-size:22px;margin-bottom:4px">'+icon+'</div>'
+    +'<div style="font-size:24px;font-weight:800;color:'+color+'">'+value+'</div>'
+    +'<div style="font-size:10.5px;font-weight:600;color:'+color+';opacity:.8;margin-top:2px">'+label+'</div>'
+    +'</div>';
+}
+
+function _roleLabel(role){
+  var m={auditor:'Auditor',ho_supervisor:'HO Supervisor',ro_supervisor:'ROC Supervisor',roc_supervisor:'ROC Supervisor',ron_supervisor:'RON Supervisor',ros_supervisor:'ROS Supervisor',viewer:'Viewer',administrator:'Admin'};
+  return m[role]||role;
+}
+
+function _analLoadObsFreq(){
+  var cfg=window._analCfg;
+  var data=window._analData;
+  if(!cfg||!data){ toast('Open Analytics tab first.'); return; }
+  var body=document.getElementById('_analObsBody');
+  if(body) body.innerHTML='<div style="color:#1a3a5c;font-size:11.5px">&#9203; Fetching session files...</div>';
+  var issued=data.issued||[];
+  if(!issued.length){
+    if(body) body.innerHTML='<div style="color:#aaa;font-size:11.5px">No issued reports found.</div>';
+    return;
+  }
+  // Fetch up to 50 most recent session files
+  var toFetch=issued.slice(0,50);
+  var fetches=[];
+  for(var i=0;i<toFetch.length;i++){
+    fetches.push(_analFetchSession(cfg, toFetch[i]));
+  }
+  Promise.all(fetches).then(function(sessions){
+    _analRenderObsFreq(body, sessions, toFetch);
+  }).catch(function(e){
+    if(body) body.innerHTML='<div style="color:#c0392b;font-size:11.5px">Error: '+esc(e.message)+'</div>';
+  });
+}
+
+function _analFetchSession(cfg, issuedEntry){
+  if(!issuedEntry.path) return Promise.resolve(null);
+  var url=_csRepoBase(cfg)+'/contents/'+issuedEntry.path;
+  return fetch(url,{headers:_csHdrs(cfg)})
+  .then(function(r){ if(!r.ok) return null; return r.json(); })
+  .then(function(f){
+    if(!f||!f.content) return null;
+    try{ var s=JSON.parse(_csB64Dec(f.content.replace(/\s/g,''))); s._src=issuedEntry; return s; }catch(e){ return null; }
+  }).catch(function(){ return null; });
+}
+
+function _analRenderObsFreq(body, sessions, issuedEntries){
+  // Count how many sessions selected each obs
+  var obsCounts={};  // obsId -> {count, title, cat, highRisk}
+  var validCount=0;
+  for(var i=0;i<sessions.length;i++){
+    var sess=sessions[i];
+    if(!sess||!sess.selIds) continue;
+    validCount++;
+    var selIds=sess.selIds;
+    var ids=Object.keys(selIds);
+    for(var j=0;j<ids.length;j++){
+      if(!selIds[ids[j]]) continue;
+      var obsId=ids[j];
+      if(!obsCounts[obsId]) obsCounts[obsId]={count:0,title:'',cat:'',sens:''};
+      obsCounts[obsId].count++;
+      // Look up title from DB if available
+      if(!obsCounts[obsId].title){
+        var dbObs=null;
+        if(typeof DB!=='undefined'&&DB.observations){
+          for(var di=0;di<DB.observations.length;di++){
+            if(DB.observations[di].id===obsId){ dbObs=DB.observations[di]; break; }
+          }
+        }
+        if(!dbObs&&typeof _retiredObs!=='undefined'){
+          for(var ri=0;ri<_retiredObs.length;ri++){
+            if(_retiredObs[ri].id===obsId){ dbObs=_retiredObs[ri]; break; }
+          }
+        }
+        if(dbObs){ obsCounts[obsId].title=dbObs.title||obsId; obsCounts[obsId].cat=dbObs.category||''; }
+        else { obsCounts[obsId].title=obsId; }
+      }
+      // Pick up sensitivity from session
+      if(sess.sensitivityMap&&sess.sensitivityMap[obsId]&&!obsCounts[obsId].sens){
+        obsCounts[obsId].sens=sess.sensitivityMap[obsId]||'';
+      }
+    }
+  }
+
+  var obsArr=[];
+  var obsKeys=Object.keys(obsCounts);
+  for(var k=0;k<obsKeys.length;k++){
+    obsArr.push({id:obsKeys[k],count:obsCounts[obsKeys[k]].count,title:obsCounts[obsKeys[k]].title,cat:obsCounts[obsKeys[k]].cat,sens:obsCounts[obsKeys[k]].sens});
+  }
+  obsArr.sort(function(a,b){ return b.count-a.count; });
+  var top=obsArr.slice(0,20);
+
+  if(!top.length){ body.innerHTML='<div style="color:#aaa;font-size:11.5px">No observation data found in fetched sessions.</div>'; return; }
+
+  var maxCnt=top[0].count||1;
+  var h='<div style="font-size:10.5px;color:#888;margin-bottom:12px">Analysed '+validCount+' of '+issuedEntries.length+' session files &mdash; showing top 20 most recurring observations</div>';
+  h+='<div style="display:grid;gap:7px">';
+  var sensColors={'High':'#c0392b','M to H':'#e67e22','L to M':'#2980b9','Low':'#27ae60'};
+  for(var fi=0;fi<top.length;fi++){
+    var obs=top[fi];
+    var pct=Math.round(obs.count/maxCnt*100);
+    var sCol=sensColors[obs.sens]||'#999';
+    h+='<div style="display:flex;align-items:center;gap:8px">';
+    h+='<div style="font-size:10.5px;font-weight:700;color:#1a3a5c;min-width:20px;text-align:right">'+(fi+1)+'</div>';
+    h+='<div style="flex:1;min-width:0">';
+    h+='<div style="font-size:11.5px;font-weight:600;color:#2a4060;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(obs.title)+'</div>';
+    h+='<div style="font-size:9.5px;color:#aaa">'+esc(obs.cat)+(obs.sens?' &middot; <span style="color:'+sCol+';font-weight:700">'+esc(obs.sens)+'</span>':'')+'</div>';
+    h+='<div style="background:#f0f4f8;border-radius:3px;height:8px;margin-top:3px"><div style="background:#c9962a;border-radius:3px;height:8px;width:'+pct+'%"></div></div>';
+    h+='</div>';
+    h+='<div style="font-size:12px;font-weight:800;color:#c9962a;min-width:28px;text-align:right">'+obs.count+'</div>';
+    h+='<div style="font-size:9.5px;color:#aaa;min-width:60px;text-align:right">'+Math.round(obs.count/validCount*100)+'% of rpts</div>';
+    h+='</div>';
+  }
+  h+='</div>';
+  body.innerHTML=h;
 }
 
 function _ocShowProposeModal(obsId){
