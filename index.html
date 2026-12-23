@@ -1574,6 +1574,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <button class="tb-dd-item" onclick="cloudBrowse();tbDDClose()" data-tip="Browse and load sessions saved to cloud by any auditor">&#128193; Browse Cloud Sessions</button>
         <button class="tb-dd-item" onclick="cloudBrowse();tbDDClose()" data-tip="Merge sessions from multiple auditors on the same branch into one combined session">&#9889; Merge Coworker Sessions</button>
         <button class="tb-dd-item" onclick="_cwShowPanel();tbDDClose()" data-tip="Manage which auditors are allowed to load your session as a co-worker">&#128101; Co-Workers</button>
+        <button class="tb-dd-item" onclick="_csDownloadBackup();tbDDClose()" data-tip="Download a local backup copy of this session as a JSON file — independent of cloud storage">&#11015; Download Local Backup</button>
         <div class="tb-dd-sep"></div>
         <button class="tb-dd-item" onclick="showCloudSettings();tbDDClose()" data-tip="Configure GitHub repository and access token for cloud sync">&#9881; Cloud Settings</button>
         <button id="cloud-user-mgmt" class="tb-dd-item" onclick="showUserManagement();tbDDClose()" data-tip="Add, edit or delete user accounts (Administrator only)">&#128100; User Management</button>
@@ -27470,6 +27471,22 @@ function _csImportDoLoad(){
   });
 }
 
+function _csDownloadBackup(){
+  var sess=captureSession();
+  var brcode=(sess.headerVals&&sess.headerVals.brcode)||'session';
+  var brname=(sess.headerVals&&sess.headerVals.brname)||'';
+  var slug=(brcode+(brname?'_'+brname:'')).replace(/[^a-zA-Z0-9_\-]/g,'_').substring(0,40);
+  var now=new Date();
+  var ds=now.getFullYear()+''+(now.getMonth()+1<10?'0':'')+(now.getMonth()+1)+''+( now.getDate()<10?'0':'')+now.getDate();
+  var fname='BRAINS_Backup_'+slug+'_'+ds+'.json';
+  var blob=new Blob([JSON.stringify(sess,null,2)],{type:'application/json'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a'); a.href=url; a.download=fname;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); },1000);
+  toast('Backup downloaded: '+fname);
+}
+
 function _csUploadSessionFile(){
   var cfg=_csGetCfg();
   if(!cfg.token||!cfg.owner||!cfg.repo){ showCloudSettings(); return; }
@@ -30246,6 +30263,8 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
     if(sessFile&&sessFile.content){
       try{
         var sess=JSON.parse(_csB64Dec(sessFile.content.replace(/\s/g,'')));
+        window._supLoadedSessionRaw=sess; // stored for backup download
+        window._supLoadedSessionPath=sessionPath;
         var selIdsObj=sess.selIds||{};
         if(DB&&DB.observations){ for(var _oi=0;_oi<DB.observations.length;_oi++){ obsLookup[DB.observations[_oi].id]=DB.observations[_oi]; } }
         var sessionCustoms=sess.customs||[];
@@ -30535,11 +30554,28 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   var _brmIsHO=(_brmUserRole==='ho_supervisor');
   if(_brmIsHO&&(rvData.sessionPath||'')){ h+='<button onclick="_hoGenerateFinalReport()" style="padding:8px 14px;background:#1a6030;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:auto">&#128196; Generate Final Issuance Report</button>'; }
   h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(_brmIsHO?'Submit to RO Supervisor':'Submit to Auditor')+'</button>';
+  h+='<button onclick="_supDownloadSessionBackup()" style="padding:8px 14px;background:#f0f4f8;border:1px solid #c0d0e0;border-radius:5px;font-size:12px;font-weight:600;color:#1a3a5c;cursor:pointer;font-family:Inter,sans-serif" title="Download auditor\'s session JSON as a local backup file">&#11015; Download Backup</button>';
   h+='<button onclick="document.getElementById(\'_supReviewModal\').remove()" style="padding:8px 14px;background:#eee;border:1px solid #ccc;border-radius:5px;font-size:12px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>';
   h+='</div></div>';
 
   el.innerHTML=h;
   document.body.appendChild(el);
+}
+
+function _supDownloadSessionBackup(){
+  var sess=window._supLoadedSessionRaw;
+  if(!sess){ toast('No session data loaded — open a report first.'); return; }
+  var path=window._supLoadedSessionPath||'';
+  var fname=path.split('/').pop()||'session.json';
+  var now=new Date();
+  var ds=now.getFullYear()+''+(now.getMonth()+1<10?'0':'')+(now.getMonth()+1)+''+(now.getDate()<10?'0':'')+now.getDate();
+  fname=fname.replace('.json','')+'_Backup_'+ds+'.json';
+  var blob=new Blob([JSON.stringify(sess,null,2)],{type:'application/json'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a'); a.href=url; a.download=fname;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); },1000);
+  toast('Backup downloaded: '+fname);
 }
 
 function _supForwardToHO(){
