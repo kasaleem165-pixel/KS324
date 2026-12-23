@@ -1514,7 +1514,21 @@ function rotSubmitResponses(brcode, year, fileName){
     if(!updated){ rotAlert('sh-resp-alert','No responses to submit.','warn'); return; }
     return rotSaveFile(path, payload, sha).then(function(r){
       if(r&&r.ok){
-        rotAlert('sh-resp-alert','Responses submitted successfully ('+updated+' observations).','ok');
+        // Show success + notify auditor button
+        var auditorEmail=payload.auditorEmail||'';
+        var auditorName=payload.auditorName||'Auditor';
+        var brname=payload.brname||brcode;
+        var deptName=(_rotSession&&_rotSession.deptName)||'Section';
+        var subject='Audit Responses Submitted — '+brname;
+        var body='Dear '+auditorName+',\n\n'
+          +deptName+' has submitted '+updated+' response'+(updated>1?'s':'')+' for the audit observations of '+brname+'.\n\n'
+          +'Please log in to BRAINS and use Cloud \u2192 Online Response Status to review and load the responses into your report.\n\n'
+          +'Regards,\n'+deptName;
+        var mailtoHref='mailto:'+encodeURIComponent(auditorEmail)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+        var emailBtn=auditorEmail
+          ?'<a href="'+mailtoHref+'" style="display:inline-block;margin-left:10px;padding:5px 14px;background:#27ae60;color:#fff;border-radius:5px;font-size:12px;font-weight:600;text-decoration:none">&#128231; Notify Auditor</a>'
+          :'<span style="font-size:11px;color:#888;margin-left:10px">(Auditor email not saved — notify manually)</span>';
+        rotAlert('sh-resp-alert','&#10003; Submitted '+updated+' response'+(updated>1?'s':'')+'. '+emailBtn,'ok');
         // Reset change indicators
         var cards=document.querySelectorAll('.obs-card');
         for(var ci2=0;ci2<cards.length;ci2++) cards[ci2].style.borderLeft='';

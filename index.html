@@ -2862,6 +2862,8 @@ function _doAutoRestore(sessions, autoSaved){
   setTimeout(function(){ _ocCheckBankUpdates(); }, 2000);
   // Phase 4: show review status banner if report is currently with a supervisor
   setTimeout(function(){ _rvStatusBannerCheck(); }, 3000);
+  // Phase 5: check for new online responses from section heads
+  setTimeout(function(){ _csCheckOnlineRespBanner(); }, 4500);
 }
 function _startRestore(){
   _branchDbInit();
@@ -27525,26 +27527,41 @@ function _csPublishOnlineResp(){
   }
   var obsCount=Object.keys(payload.observations).length;
   if(!obsCount){ toast('No RO/HO referred observations found. Mark observations as "Referred to RO" or "Referred to HO" first.'); return; }
+  // Include auditor contact info so section heads can email back
+  _umFetchUsers(function(users){
+    var auditorSlug=(cfg.auditor||'').toLowerCase().replace(/\s+/g,'-');
+    for(var ui=0;ui<(users||[]).length;ui++){
+      var u=users[ui];
+      var uSlug=(u.name||u.username||'').toLowerCase().replace(/\s+/g,'-');
+      if(uSlug===auditorSlug||(u.username||'').toLowerCase()===auditorSlug){
+        payload.auditorEmail=u.email||'';
+        payload.auditorName=u.name||u.username||cfg.auditor||'';
+        break;
+      }
+    }
+    _csDoPublishOnlineResp(cfg,payload,brcode,year,obsCount);
+  });
+}
+function _csDoPublishOnlineResp(cfg,payload,brcode,year,obsCount){
   var path=_ONLINE_RESP_PATH+'/'+brcode+'_'+year+'.json';
   var hdrs=_csHdrs(cfg);
   var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
-  // Check if exists (get SHA)
   fetch(url,{headers:hdrs}).then(function(r){ return r.ok?r.json():null; }).then(function(existing){
     var body={message:'Publish online resp '+brcode+'_'+year,content:btoa(unescape(encodeURIComponent(JSON.stringify(payload,null,2))))};
     if(existing&&existing.sha) body.sha=existing.sha;
     return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
   }).then(function(r){
     if(r&&r.ok){
-      _csShowOnlineRespNotification(H,obsCount,payload.observations);
+      _csShowOnlineRespNotification(payload,obsCount,payload.observations);
     } else {
       toast('Publish failed — check cloud settings.');
     }
   }).catch(function(e){ toast('Error: '+e.message); });
 }
 
-function _csShowOnlineRespNotification(H,obsCount,obsData){
-  var brname=H.brname||H.brcode||'Branch';
-  var region=(H.brregion||'').toLowerCase();
+function _csShowOnlineRespNotification(payload,obsCount,obsData){
+  var brname=payload.brname||payload.brcode||'Branch';
+  var region=(payload.region||'').toLowerCase();
   var rotUrl='https://kasaleem165-pixel.github.io/KS324/ro_tracker.html';
 
   var today=new Date();
@@ -27773,6 +27790,44 @@ function _csImportOnlineResp(btn){
   box.closest('div[id=_onlRespOverlay]').remove();
   renderRpt();
   toast(imported+' response'+(imported===1?'':'s')+' loaded into report.');
+}
+function _csCheckOnlineRespBanner(){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  var brcode=''; var year='';
+  try{ var H2=getHdrVals(); brcode=H2.brcode||''; year=H2.rper_from?(new Date(H2.rper_from).getFullYear()+''):(new Date().getFullYear()+''); }catch(e){}
+  if(!brcode) return;
+  var storeKey='_BRAINS_OR_KNOWN_'+brcode+'_'+year;
+  var known=0; try{ known=parseInt(localStorage.getItem(storeKey)||'0',10)||0; }catch(e){}
+  var path=_ONLINE_RESP_PATH+'/'+brcode+'_'+year+'.json';
+  var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
+  fetch(url,{headers:hdrs}).then(function(r){ return r.ok?r.json():null; }).then(function(meta){
+    if(!meta||!meta.content) return;
+    var data; try{ data=JSON.parse(decodeURIComponent(escape(atob(meta.content.replace(/\s/g,''))))); }catch(e){ return; }
+    var obs=data.observations||{};
+    var ids=Object.keys(obs);
+    var count=0;
+    for(var i=0;i<ids.length;i++){ if((obs[ids[i]].response||'').trim()) count++; }
+    if(count<=known) return;
+    var newCount=count-known;
+    // Show banner in RP panel
+    var rpEl=document.getElementById('RP');
+    if(!rpEl) return;
+    var existing=document.getElementById('_orNewRespBanner');
+    if(existing) existing.parentNode.removeChild(existing);
+    var banner=document.createElement('div');
+    banner.id='_orNewRespBanner';
+    banner.style.cssText='background:#fff3cd;border:1px solid #f0c040;border-radius:8px;padding:10px 16px;margin:10px 10px 0;display:flex;align-items:center;gap:12px;font-size:12.5px;position:relative';
+    banner.innerHTML='<span style="font-size:16px">&#128229;</span>'
+      +'<span><strong style="color:#856404">'+newCount+' new response'+(newCount>1?'s':'')+' received</strong>'
+      +' from section heads for this branch.</span>'
+      +'<button onclick="_csShowOnlineRespStatus();document.getElementById(\'_orNewRespBanner\').remove()" style="margin-left:auto;padding:5px 14px;background:#1a3557;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer">View &amp; Load</button>'
+      +'<button onclick="document.getElementById(\'_orNewRespBanner\').remove()" style="padding:5px 10px;background:transparent;border:none;font-size:14px;cursor:pointer;color:#856404" title="Dismiss">&#10005;</button>';
+    rpEl.insertBefore(banner,rpEl.firstChild);
+    // Update known count
+    try{ localStorage.setItem(storeKey,count+''); }catch(e){}
+  }).catch(function(){});
 }
 // ── End Online Response Collection ──────────────────────────────────────────
 
