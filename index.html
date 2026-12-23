@@ -1060,6 +1060,9 @@ function _applyRoleUI(){
     var s1=document.getElementById('ra-stab-1'); if(s1) s1.style.borderRadius='4px 4px 0 0';
     // Auditor can preview the final report (watermarked) for self-checking
     var audPreviewBtn=document.getElementById('rev-gen-final-btn'); if(audPreviewBtn) audPreviewBtn.style.display='';
+    // Auditor can send/load online responses
+    var onlPub=document.getElementById('cloud-online-pub'); if(onlPub) onlPub.style.display='';
+    var onlLoad=document.getElementById('cloud-online-load'); if(onlLoad) onlLoad.style.display='';
     return;
   }
 
@@ -1576,6 +1579,8 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <button class="tb-dd-item" onclick="cloudBrowse();tbDDClose()" data-tip="Merge sessions from multiple auditors on the same branch into one combined session">&#9889; Merge Coworker Sessions</button>
         <button class="tb-dd-item" onclick="_cwShowPanel();tbDDClose()" data-tip="Manage which auditors are allowed to load your session as a co-worker">&#128101; Co-Workers</button>
         <button class="tb-dd-item" onclick="_csDownloadBackup();tbDDClose()" data-tip="Download a local backup copy of this session as a JSON file — independent of cloud storage">&#11015; Download Local Backup</button>
+        <button class="tb-dd-item" id="cloud-online-pub" onclick="_csPublishOnlineResp();tbDDClose()" style="display:none" data-tip="Publish RO/HO-referred observations to cloud so RO/HO section heads can enter responses in RO Tracker">&#128228; Send for Online Response</button>
+        <button class="tb-dd-item" id="cloud-online-load" onclick="_csShowOnlineRespStatus();tbDDClose()" style="display:none" data-tip="Check response status and import completed responses from RO Tracker into this report">&#128229; Online Response Status</button>
         <div class="tb-dd-sep"></div>
         <button class="tb-dd-item" onclick="showCloudSettings();tbDDClose()" data-tip="Configure GitHub repository and access token for cloud sync">&#9881; Cloud Settings</button>
         <button id="cloud-user-mgmt" class="tb-dd-item" onclick="showUserManagement();tbDDClose()" data-tip="Add, edit or delete user accounts (Administrator only)">&#128100; User Management</button>
@@ -27487,6 +27492,149 @@ function _csDownloadBackup(){
   setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(url); },1000);
   toast('Backup downloaded: '+fname);
 }
+
+// ── Online Response Collection ──────────────────────────────────────────────
+var _ONLINE_RESP_PATH = _SESSIONS_ROOT+'/_system/online_resp';
+
+function _csPublishOnlineResp(){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ showCloudSettings(); return; }
+  var H=getHdrVals();
+  var brcode=H.brcode||'';
+  var year=H.rper_from?(new Date(H.rper_from).getFullYear()+''):(new Date().getFullYear()+'');
+  if(!brcode){ toast('Branch code not set — fill in report header first.'); return; }
+  // Collect RO/HO-referred obs
+  var refKeys=Object.keys(refMap||{});
+  var payload={brcode:brcode,brname:H.brname||'',region:H.brregion||'',year:year,
+    publishedAt:new Date().toISOString(),observations:{}};
+  var labelMap={};
+  try{ var lm=getObsReportLabels(); for(var lk in lm){ labelMap[lk]=lm[lk]; } }catch(e){}
+  var selObs=_getSelObs(selIds);
+  for(var si=0;si<selObs.length;si++){
+    var o=selObs[si];
+    var rf=refMap[o.id]||'';
+    if(!rf) continue; // only referred obs
+    payload.observations[o.id]={
+      title:o.title||o.id,category:o.category||'',
+      sensitivity:(sensitivityMap&&sensitivityMap[o.id])||'',
+      refTo:rf,label:labelMap[o.id]||'',
+      observation:(obsEdits&&obsEdits[o.id]&&obsEdits[o.id].observation)||o.observation||'',
+      recommendation:(obsEdits&&obsEdits[o.id]&&obsEdits[o.id].recommendation)||o.recommendation||'',
+      response:''
+    };
+  }
+  var obsCount=Object.keys(payload.observations).length;
+  if(!obsCount){ toast('No RO/HO referred observations found. Mark observations as "Referred to RO" or "Referred to HO" first.'); return; }
+  var path=_ONLINE_RESP_PATH+'/'+brcode+'_'+year+'.json';
+  var hdrs=_csHdrs(cfg);
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
+  // Check if exists (get SHA)
+  fetch(url,{headers:hdrs}).then(function(r){ return r.ok?r.json():null; }).then(function(existing){
+    var body={message:'Publish online resp '+brcode+'_'+year,content:btoa(unescape(encodeURIComponent(JSON.stringify(payload,null,2))))};
+    if(existing&&existing.sha) body.sha=existing.sha;
+    return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  }).then(function(r){
+    if(r&&r.ok){
+      toast('Published '+obsCount+' observations for online response. Share RO Tracker URL with section heads.');
+    } else {
+      toast('Publish failed — check cloud settings.');
+    }
+  }).catch(function(e){ toast('Error: '+e.message); });
+}
+
+function _csShowOnlineRespStatus(){
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ showCloudSettings(); return; }
+  var H=getHdrVals();
+  var brcode=H.brcode||'';
+  var year=H.rper_from?(new Date(H.rper_from).getFullYear()+''):(new Date().getFullYear()+'');
+  if(!brcode){ toast('Branch code not set.'); return; }
+  var path=_ONLINE_RESP_PATH+'/'+brcode+'_'+year+'.json';
+  var hdrs={'Authorization':'token '+cfg.token,'Accept':'application/vnd.github.v3+json'};
+  var url='https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+'/contents/'+path;
+  fetch(url,{headers:hdrs}).then(function(r){ return r.ok?r.json():null; }).then(function(meta){
+    if(!meta||!meta.content){ toast('No online response file found for this branch/year. Use "Send for Online Response" first.'); return; }
+    var data;
+    try{ data=JSON.parse(decodeURIComponent(escape(atob(meta.content.replace(/\s/g,'')))));} catch(e){ toast('Error reading file.'); return; }
+    _csShowOnlineRespModal(data,meta.sha,cfg,path);
+  }).catch(function(e){ toast('Error: '+e.message); });
+}
+
+function _csShowOnlineRespModal(data, sha, cfg, path){
+  var obs=data.observations||{};
+  var keys=Object.keys(obs);
+  var responded=0,total=keys.length;
+  for(var i=0;i<keys.length;i++){ if(obs[keys[i]].response&&obs[keys[i]].response.trim()) responded++; }
+
+  var h='<div style="font-weight:700;font-size:15px;color:#1a3557;margin-bottom:12px">Online Response Status</div>';
+  h+='<div style="margin-bottom:10px;font-size:13px;color:#555">Branch: <strong>'+rotEsc2(data.brname||data.brcode)+'</strong> &middot; Year: '+rotEsc2(data.year||'')+'</div>';
+  h+='<div style="display:flex;gap:12px;margin-bottom:14px">';
+  h+='<div style="background:#e8f5e9;border-radius:6px;padding:10px 18px;text-align:center"><div style="font-size:22px;font-weight:700;color:#27ae60">'+responded+'</div><div style="font-size:11px;color:#555">Responded</div></div>';
+  h+='<div style="background:#fdecea;border-radius:6px;padding:10px 18px;text-align:center"><div style="font-size:22px;font-weight:700;color:#c0392b">'+(total-responded)+'</div><div style="font-size:11px;color:#555">Pending</div></div>';
+  h+='<div style="background:#e8f0fb;border-radius:6px;padding:10px 18px;text-align:center"><div style="font-size:22px;font-weight:700;color:#1a3557">'+total+'</div><div style="font-size:11px;color:#555">Total</div></div>';
+  h+='</div>';
+  if(total>0){
+    h+='<div style="max-height:260px;overflow-y:auto;border:1px solid #dde2ea;border-radius:6px;margin-bottom:14px">';
+    h+='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#f4f6f9">';
+    h+='<th style="padding:7px 10px;text-align:left;border-bottom:1px solid #dde2ea">#</th>';
+    h+='<th style="padding:7px 10px;text-align:left;border-bottom:1px solid #dde2ea">Observation</th>';
+    h+='<th style="padding:7px 10px;text-align:left;border-bottom:1px solid #dde2ea">Ref</th>';
+    h+='<th style="padding:7px 10px;text-align:center;border-bottom:1px solid #dde2ea">Status</th>';
+    h+='</tr></thead><tbody>';
+    for(var j=0;j<keys.length;j++){
+      var o=obs[keys[j]];
+      var hasResp=!!(o.response&&o.response.trim());
+      h+='<tr style="border-bottom:1px solid #f0f0f0">';
+      h+='<td style="padding:6px 10px;color:#aaa">'+(j+1)+'</td>';
+      h+='<td style="padding:6px 10px;font-weight:600;color:#2c3e50">'+rotEsc2(o.label?o.label+' — ':'')+rotEsc2(o.title)+'</td>';
+      h+='<td style="padding:6px 10px;color:#1a3557">'+rotEsc2(o.refTo||'')+'</td>';
+      h+='<td style="padding:6px 10px;text-align:center">'+(hasResp?'<span style="color:#27ae60;font-weight:700">&#10003; Done</span>':'<span style="color:#c0392b">&#8987; Pending</span>')+'</td>';
+      h+='</tr>';
+    }
+    h+='</tbody></table></div>';
+  }
+  h+='<div style="display:flex;gap:10px;justify-content:flex-end">';
+  if(responded>0){
+    h+='<button class="btn btn-blue btn-sm" onclick="_csImportOnlineResp(this)">&#11015; Load Responses into Report</button>';
+  }
+  h+='<button class="btn btn-grey btn-sm" onclick="this.closest(\'.modal-box\').remove();document.getElementById(\'_onlRespOverlay\').remove()">Close</button>';
+  h+='</div>';
+
+  var overlay=document.createElement('div'); overlay.id='_onlRespOverlay';
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+  var box=document.createElement('div');
+  box.className='modal-box';
+  box.style.cssText='background:#fff;border-radius:10px;padding:24px;max-width:580px;width:95%;box-shadow:0 8px 32px rgba(0,0,0,0.18)';
+  box.innerHTML=h;
+  box._onlData=data; box._onlSha=sha; box._onlCfg=cfg; box._onlPath=path;
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',function(e){ if(e.target===overlay){ overlay.remove(); }});
+}
+
+function rotEsc2(s){ // local escape helper (avoid dependency)
+  return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function _csImportOnlineResp(btn){
+  var box=btn.closest('.modal-box');
+  if(!box||!box._onlData){ toast('No data to import.'); return; }
+  var data=box._onlData;
+  var obs=data.observations||{};
+  var keys=Object.keys(obs);
+  var imported=0;
+  for(var i=0;i<keys.length;i++){
+    var o=obs[keys[i]];
+    if(o.response&&o.response.trim()){
+      respSectROMap[keys[i]]=o.response;
+      imported++;
+    }
+  }
+  box.closest('div[id=_onlRespOverlay]').remove();
+  renderRpt();
+  toast(imported+' response'+(imported===1?'':'s')+' loaded into report.');
+}
+// ── End Online Response Collection ──────────────────────────────────────────
 
 function _csUploadSessionFile(){
   var cfg=_csGetCfg();

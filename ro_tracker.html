@@ -237,13 +237,24 @@ body{font-family:Inter,Arial,sans-serif;background:#f4f6f9;color:#2c3e50;min-hei
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
     <div>
       <div style="font-size:16px;font-weight:700;color:#1a3557" id="sh-heading"></div>
-      <div style="font-size:11px;color:#888;margin-top:2px">Update resolution status for each observation referred to your department</div>
+      <div style="font-size:11px;color:#888;margin-top:2px" id="sh-subheading">Update resolution status for each observation referred to your department</div>
     </div>
-    <button class="btn btn-grey btn-sm" onclick="rotLoadSectionHead()">&#8635; Refresh</button>
+    <button class="btn btn-grey btn-sm" onclick="rotRefreshCurrentTab()">&#8635; Refresh</button>
+  </div>
+  <!-- Tabs -->
+  <div style="display:flex;gap:0;border-bottom:2px solid #dde2ea;margin-bottom:16px">
+    <button id="sh-tab-track" onclick="rotSHTab('track')" style="padding:8px 18px;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;color:#1a3557;border-bottom:3px solid #1a3557;margin-bottom:-2px">&#128196; Resolution Tracking</button>
+    <button id="sh-tab-resp" onclick="rotSHTab('resp')" style="padding:8px 18px;font-size:13px;font-weight:600;border:none;background:none;cursor:pointer;color:#aaa;border-bottom:3px solid transparent;margin-bottom:-2px">&#128239; Pending Responses</button>
   </div>
   <div id="sh-alert"></div>
-  <div class="kpi-row" id="sh-kpis"></div>
-  <div id="sh-content"></div>
+  <div id="sh-tab-track-pane">
+    <div class="kpi-row" id="sh-kpis"></div>
+    <div id="sh-content"></div>
+  </div>
+  <div id="sh-tab-resp-pane" style="display:none">
+    <div id="sh-resp-alert"></div>
+    <div id="sh-resp-list"></div>
+  </div>
 </div>
 </div>
 
@@ -1303,6 +1314,202 @@ function rotDashRender(branches){
     tblH+='</tbody></table></div>';
   }
   document.getElementById('dash-branch-body').innerHTML=tblH;
+}
+
+// ── Pending Responses (Online Response Collection) ─────────────────────────────
+var ROT_RESP_ROOT = 'sessions-dev/_system/online_resp';
+
+function rotSHTab(tab){
+  var trackPane=document.getElementById('sh-tab-track-pane');
+  var respPane=document.getElementById('sh-tab-resp-pane');
+  var trackBtn=document.getElementById('sh-tab-track');
+  var respBtn=document.getElementById('sh-tab-resp');
+  if(tab==='track'){
+    if(trackPane) trackPane.style.display='';
+    if(respPane) respPane.style.display='none';
+    if(trackBtn){ trackBtn.style.color='#1a3557'; trackBtn.style.borderBottomColor='#1a3557'; }
+    if(respBtn){ respBtn.style.color='#aaa'; respBtn.style.borderBottomColor='transparent'; }
+    document.getElementById('sh-subheading').textContent='Update resolution status for each observation referred to your department';
+  } else {
+    if(trackPane) trackPane.style.display='none';
+    if(respPane) respPane.style.display='';
+    if(trackBtn){ trackBtn.style.color='#aaa'; trackBtn.style.borderBottomColor='transparent'; }
+    if(respBtn){ respBtn.style.color='#1a3557'; respBtn.style.borderBottomColor='#1a3557'; }
+    document.getElementById('sh-subheading').textContent='Enter responses for observations pending your department\'s input';
+    rotLoadPendingResponses();
+  }
+}
+
+function rotRefreshCurrentTab(){
+  var respPane=document.getElementById('sh-tab-resp-pane');
+  if(respPane&&respPane.style.display!=='none'){
+    rotLoadPendingResponses();
+  } else {
+    rotLoadSectionHead();
+  }
+}
+
+function rotLoadPendingResponses(){
+  if(!_rotSession){ return; }
+  var region=_rotSession.region||'';
+  var deptKey=_rotSession.deptKey||'';
+  var cats=_rotSession.categories||[];
+  rotAlertClear('sh-resp-alert');
+  document.getElementById('sh-resp-list').innerHTML='<div style="color:#aaa;font-size:12px;padding:16px">Loading...</div>';
+
+  // List files in online_resp folder
+  var cfg=_rotConfig||{};
+  if(!cfg.token||!cfg.owner||!cfg.repo){
+    document.getElementById('sh-resp-list').innerHTML='<div style="color:#c0392b;font-size:12px;padding:16px">Cloud not configured.</div>';
+    return;
+  }
+  var url='https://api.github.com/repos/'+ROT_OWNER+'/'+ROT_REPO+'/contents/'+ROT_RESP_ROOT;
+  fetch(url,{headers:rotHdrs()}).then(function(r){ return r.ok?r.json():null; }).then(function(files){
+    if(!files||!Array.isArray(files)||!files.length){
+      document.getElementById('sh-resp-list').innerHTML='<div style="color:#aaa;font-size:12px;padding:16px">No pending response files found. Ask the auditor to use "Send for Online Response" in BRAINS.</div>';
+      return;
+    }
+    var fetches=[];
+    for(var i=0;i<files.length;i++){
+      if(files[i].name&&files[i].name.match(/\.json$/)){
+        fetches.push(rotFetchFile(ROT_RESP_ROOT+'/'+files[i].name).then((function(fname){ return function(r){ return {name:fname,data:r}; }; })(files[i].name)));
+      }
+    }
+    return Promise.all(fetches);
+  }).then(function(results){
+    if(!results) return;
+    var allObs=[];
+    for(var i=0;i<results.length;i++){
+      var r=results[i];
+      if(!r||!r.data) continue;
+      var payload=rotParseFile(r.data);
+      if(!payload) continue;
+      // Filter to this region
+      if(region&&payload.region&&payload.region.toLowerCase()!==region.toLowerCase()) continue;
+      var obsList=payload.observations||{};
+      var keys=Object.keys(obsList);
+      for(var j=0;j<keys.length;j++){
+        var o=obsList[keys[j]];
+        // Check if this obs category matches our dept
+        var inDept=false;
+        for(var ci=0;ci<cats.length;ci++){
+          if((o.category||'').indexOf(cats[ci])>=0){ inDept=true; break; }
+        }
+        if(!inDept) continue;
+        allObs.push({
+          obsId:keys[j],title:o.title,category:o.category,sensitivity:o.sensitivity,
+          refTo:o.refTo,label:o.label,observation:o.observation,recommendation:o.recommendation,
+          response:o.response||'',
+          brcode:payload.brcode,brname:payload.brname,region:payload.region,year:payload.year,
+          fileName:r.name,sha:(r.data&&r.data.sha)||''
+        });
+      }
+    }
+    rotRenderPendingResponses(allObs);
+  }).catch(function(e){
+    document.getElementById('sh-resp-list').innerHTML='<div style="color:#c0392b;font-size:12px;padding:16px">Error: '+rotEsc(e.message)+'</div>';
+  });
+}
+
+function rotRenderPendingResponses(allObs){
+  if(!allObs||!allObs.length){
+    document.getElementById('sh-resp-list').innerHTML='<div style="color:#aaa;font-size:12px;padding:16px">No pending observations for your department in the current online response files.</div>';
+    return;
+  }
+  // Group by branch file
+  var branches={};
+  for(var i=0;i<allObs.length;i++){
+    var o=allObs[i];
+    var bk=o.brcode+'_'+o.year;
+    if(!branches[bk]) branches[bk]={brcode:o.brcode,brname:o.brname,region:o.region,year:o.year,fileName:o.fileName,obs:[]};
+    branches[bk].obs.push(o);
+  }
+  var h='';
+  var bkeys=Object.keys(branches);
+  for(var bi=0;bi<bkeys.length;bi++){
+    var b=branches[bkeys[bi]];
+    var pending=0;
+    for(var oi=0;oi<b.obs.length;oi++){ if(!b.obs[oi].response||!b.obs[oi].response.trim()) pending++; }
+    h+='<div class="branch-block" style="margin-bottom:20px">';
+    h+='<div class="branch-hdr">';
+    h+='<div class="branch-hdr-name">'+rotEsc(b.brname||b.brcode)+' &mdash; '+rotEsc(b.region)+' ('+rotEsc(b.year)+')</div>';
+    h+='<div style="display:flex;align-items:center;gap:10px">';
+    h+='<span style="font-size:11px;opacity:.85">'+b.obs.length+' obs &middot; '+pending+' awaiting response</span>';
+    h+='<button class="btn btn-gold btn-sm" onclick="rotSubmitResponses(\''+rotEsc(b.brcode)+'\',\''+rotEsc(b.year)+'\',\''+rotEsc(b.fileName)+'\')">&#128228; Submit Responses</button>';
+    h+='</div></div>';
+    h+='<div class="branch-obs">';
+    for(var oi2=0;oi2<b.obs.length;oi2++){
+      var o2=b.obs[oi2];
+      var sid2='resp__'+rotEsc(b.brcode)+'__'+rotEsc(b.year)+'__'+rotEsc(o2.obsId);
+      h+='<div class="obs-card" id="card-'+sid2+'">';
+      h+='<div class="obs-card-header">';
+      h+='<div class="obs-title-txt">'+(o2.label?'<strong>'+rotEsc(o2.label)+'</strong> &mdash; ':'')+rotEsc(o2.title)+'</div>';
+      h+=rotSensBadge(o2.sensitivity);
+      h+='</div>';
+      h+='<div class="obs-meta">'+rotEsc(o2.category)+(o2.refTo?' &middot; Ref: '+rotEsc(o2.refTo):'')+'</div>';
+      if(o2.observation){
+        h+='<div style="font-size:12px;color:#555;margin:8px 0 4px;font-weight:600">Finding:</div>';
+        h+='<div style="font-size:12px;color:#555;margin-bottom:8px;white-space:pre-wrap">'+rotEsc(o2.observation)+'</div>';
+      }
+      if(o2.recommendation){
+        h+='<div style="font-size:12px;color:#555;margin:0 0 4px;font-weight:600">Recommendation:</div>';
+        h+='<div style="font-size:12px;color:#555;margin-bottom:8px;white-space:pre-wrap">'+rotEsc(o2.recommendation)+'</div>';
+      }
+      h+='<div style="font-size:12px;color:#1a3557;font-weight:600;margin-bottom:4px">Response / Comments:</div>';
+      h+='<textarea class="action-area" id="tresp-'+sid2+'" placeholder="Enter your department\'s response to this observation..." onchange="rotMarkRespChanged(\''+sid2+'\')" style="min-height:80px">'+rotEsc(o2.response||'')+'</textarea>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+  }
+  document.getElementById('sh-resp-list').innerHTML=h;
+}
+
+function rotMarkRespChanged(sid){
+  var card=document.getElementById('card-'+sid);
+  if(card) card.style.borderLeft='3px solid #c8960c';
+}
+
+function rotSubmitResponses(brcode, year, fileName){
+  var cfg=_rotConfig||{};
+  if(!cfg.token){ rotAlert('sh-resp-alert','Cloud not configured.','err'); return; }
+  var path=ROT_RESP_ROOT+'/'+fileName;
+  // Fetch current file to get SHA and merge
+  rotFetchFile(path).then(function(res){
+    var payload=rotParseFile(res);
+    if(!payload){ rotAlert('sh-resp-alert','Could not read online response file.','err'); return; }
+    var sha=(res&&res.sha)||'';
+    // Update responses for obs in this dept/region
+    var cats=(_rotSession&&_rotSession.categories)||[];
+    var obsList=payload.observations||{};
+    var updated=0;
+    var keys=Object.keys(obsList);
+    for(var i=0;i<keys.length;i++){
+      var o=obsList[keys[i]];
+      var inDept=false;
+      for(var ci=0;ci<cats.length;ci++){
+        if((o.category||'').indexOf(cats[ci])>=0){ inDept=true; break; }
+      }
+      if(!inDept) continue;
+      var sid='resp__'+brcode+'__'+year+'__'+keys[i];
+      var ta=document.getElementById('tresp-'+sid);
+      if(ta){ o.response=ta.value; o.respondedBy=(_rotSession&&_rotSession.deptName)||''; o.respondedAt=new Date().toISOString(); updated++; }
+    }
+    if(!updated){ rotAlert('sh-resp-alert','No responses to submit.','warn'); return; }
+    return rotSaveFile(path, payload, sha).then(function(r){
+      if(r&&r.ok){
+        rotAlert('sh-resp-alert','Responses submitted successfully ('+updated+' observations).','ok');
+        // Reset change indicators
+        var cards=document.querySelectorAll('.obs-card');
+        for(var ci2=0;ci2<cards.length;ci2++) cards[ci2].style.borderLeft='';
+      } else {
+        rotAlert('sh-resp-alert','Submit failed — check permissions.','err');
+      }
+    });
+  }).catch(function(e){ rotAlert('sh-resp-alert','Error: '+e.message,'err'); });
+}
+
+function rotAlertClear(id){
+  var el=document.getElementById(id); if(el) el.innerHTML='';
 }
 
 // ── Shared helpers ─────────────────────────────────────────────────────────────
