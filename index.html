@@ -30393,6 +30393,22 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
     for(var _rpx=0;_rpx<(_sdObsOrder.repeated||[]).length;_rpx++){ _repIdsSet[_sdObsOrder.repeated[_rpx]]=true; }
     var _sensColors={'High':'#c0392b','M to H':'#e67e22','Medium-High':'#e67e22','L to M':'#2980b9','Low-Medium':'#2980b9','Low':'#27ae60'};
     var _sensBg={'High':'#fdecea','M to H':'#fef3e2','Medium-High':'#fef3e2','L to M':'#eaf4fb','Low-Medium':'#eaf4fb','Low':'#e9f7ef'};
+    // Build report label map matching getObsReportLabels() logic
+    var _supLabelMap={};
+    (function(){
+      var _selSet={};
+      obsList.forEach(function(o){ _selSet[o.id]=true; });
+      var _rOrd=_sdObsOrder.repeated||[]; var _nOrd=_sdObsOrder.new||[];
+      var _rSel=[]; var _nSel=[]; var _inOrd={};
+      _rOrd.concat(_nOrd).forEach(function(id){ _inOrd[id]=true; });
+      _rOrd.forEach(function(id){ if(_selSet[id]) _rSel.push(id); });
+      _nOrd.forEach(function(id){ if(_selSet[id]) _nSel.push(id); });
+      // Safety net: obs not in obsOrder
+      obsList.forEach(function(o){ if(!_inOrd[o.id]){ if(_repIdsSet[o.id]) _rSel.push(o.id); else _nSel.push(o.id); } });
+      var _pfx=0;
+      if(_rSel.length){ _pfx++; _rSel.forEach(function(id,j){ _supLabelMap[id]=_pfx+'.'+(j+1); }); }
+      _pfx++; _nSel.forEach(function(id,j){ _supLabelMap[id]=_pfx+'.'+(j+1); });
+    })();
     var _repObsList=[]; var _newObsList=[];
     obsList.forEach(function(o,i){
       var obsEd=_sdEdits[o.id]||{};
@@ -30422,7 +30438,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       var curObsDec=window._supObsDecisions[o.id]||'';
       var obsType=_repIdsSet[o.id]?'repeated':'new';
       window._supObsTypeMap[o.id]=obsType;
-      var od={id:o.id,safeId:safeId,idx:i,title:o.title||o.id,type:obsType,sensVal:sensVal,cosoComp:cosoComp,obsText:obsText,recText:recText,brNotes:brNotes,bhResp:bhResp,roResp:roResp,hoResp:hoResp,annexLabel:annexLabel,linkedAnnex:linkedAnnex,prevObs:prevObs,audReply:audReply,auditorRepliedBy:auditorRepliedBy,curObsDec:curObsDec};
+      var od={id:o.id,safeId:safeId,idx:i,rptLabel:_supLabelMap[o.id]||'',title:o.title||o.id,type:obsType,sensVal:sensVal,cosoComp:cosoComp,obsText:obsText,recText:recText,brNotes:brNotes,bhResp:bhResp,roResp:roResp,hoResp:hoResp,annexLabel:annexLabel,linkedAnnex:linkedAnnex,prevObs:prevObs,audReply:audReply,auditorRepliedBy:auditorRepliedBy,curObsDec:curObsDec};
       window._supReviewObs.push(od);
       if(obsType==='repeated') _repObsList.push(od); else _newObsList.push(od);
     });
@@ -30468,7 +30484,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         }
         sh+='<div style="margin-bottom:5px">';
         sh+='<div id="_rmcard_'+od.safeId+'" style="background:'+rowBg+';border:1px solid '+rowBorder+';border-left:3px solid '+rowBorder+';border-radius:5px;padding:7px 10px;display:flex;align-items:center;gap:8px;transition:background .2s">';
-        sh+='<span style="font-size:10px;font-weight:800;color:#1a3a5c;width:20px;text-align:center;flex-shrink:0">'+(od.idx+1)+'</span>';
+        sh+='<span style="font-size:10px;font-weight:800;color:#1a3a5c;min-width:28px;text-align:center;flex-shrink:0;padding:1px 4px;background:#f0f4f8;border-radius:4px">'+esc(od.rptLabel||(od.idx+1)+'')+'</span>';
         sh+='<div style="flex:1;min-width:0">';
         sh+='<div style="font-size:11.5px;font-weight:600;color:#1a3a5c;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(od.title)+'</div>';
         if(_trailBadge) sh+='<div style="margin-top:3px">'+_trailBadge+'</div>';
@@ -30762,7 +30778,7 @@ function _supShowObsDetail(idx){
   var dh='<div style="background:#fff;border-radius:8px;width:100%;max-width:980px;box-shadow:0 12px 48px rgba(0,0,0,.35);overflow:hidden;margin:auto">';
   // Header bar
   dh+='<div style="background:#1a3a5c;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px">';
-  dh+='<span style="font-size:12px;font-weight:800;background:#fff;color:#1a3a5c;padding:2px 7px;border-radius:8px;flex-shrink:0">'+(idx+1)+'/'+(obs.length)+'</span>';
+  dh+='<span style="font-size:12px;font-weight:800;background:#fff;color:#1a3a5c;padding:2px 7px;border-radius:8px;flex-shrink:0">'+(od.rptLabel||(idx+1)+'/'+(obs.length))+'</span>';
   dh+='<span style="font-size:13px;font-weight:700;flex:1;line-height:1.3">'+esc(od.title)+'</span>';
   dh+='<div style="display:flex;gap:6px;flex-shrink:0">';
   dh+=(idx>0?'<button onclick="_supShowObsDetail('+(idx-1)+')" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#8592; Prev</button>':'');
