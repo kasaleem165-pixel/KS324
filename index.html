@@ -31174,6 +31174,8 @@ function _supUpdateProgress(){
   el.innerHTML=decided+' of '+total+' decided'+(done?' &#10003;':'');
   el.style.background=done?'#e8f8ee':'#f0f4f8';
   el.style.color=done?'#1a6030':'#2a4060';
+  // Reset cycle index when count changes so Find undecided restarts from the top
+  window._supFindIdx=0;
   // Enable/disable submit button when all decided
   var subBtn=document.getElementById('_supSubmitBtn');
   if(subBtn){ subBtn.disabled=!done; subBtn.style.opacity=done?'1':'0.5'; subBtn.style.cursor=done?'pointer':'not-allowed'; }
@@ -31194,18 +31196,25 @@ function _supUpdateProgress(){
 function _supFindUndecided(){
   var obs=window._supReviewObs||[];
   var decs=window._supObsDecisions||{};
+  // Collect all undecided obs in order
+  var undecided=[];
   for(var _fi=0;_fi<obs.length;_fi++){
-    var od=obs[_fi];
-    if(!decs[od.id]){
-      var card=document.getElementById('_rmcard_'+od.safeId);
-      if(card){
-        card.scrollIntoView({behavior:'smooth',block:'center'});
-        card.style.outline='2px solid #ffc107';
-        (function(c){ setTimeout(function(){ c.style.outline=''; }, 2000); })(card);
-      }
-      return;
-    }
+    if(!decs[obs[_fi].id]) undecided.push(obs[_fi]);
   }
+  if(!undecided.length) return;
+  // Cycle through on each click
+  window._supFindIdx=(window._supFindIdx||0)%undecided.length;
+  var od=undecided[window._supFindIdx];
+  window._supFindIdx++;
+  var card=document.getElementById('_rmcard_'+od.safeId);
+  if(card){
+    card.scrollIntoView({behavior:'smooth',block:'center'});
+    card.style.outline='2px solid #ffc107';
+    (function(c){ setTimeout(function(){ c.style.outline=''; }, 2500); })(card);
+  }
+  // Update button label to show position
+  var btn=document.querySelector('button[onclick="_supFindUndecided()"]');
+  if(btn) btn.innerHTML='&#128269; Undecided '+window._supFindIdx+' of '+undecided.length+(undecided.length>1?' (click for next)':'');
 }
 function _supBulkApprove(type, clearAll){
   var obs=window._supReviewObs||[]; if(!obs.length) return;
