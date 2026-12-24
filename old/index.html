@@ -18781,11 +18781,14 @@ function _csLoadReviewCloud(role){
       toast('No supervisor reviews found in cloud.');
       return;
     }
-    // Filter JSON files only — exclude _reply.json and _trail.json files
+    // Filter JSON files only — exclude _reply.json, _trail.json, and _ho.json files.
+    // _ho.json files are HO-level review files that only RO Supervisor should see;
+    // auditors must only load the base RO review file so their reply routes back to RO,
+    // not directly to HO Supervisor (bypassing the chain).
     var reviews=[];
     for(var i=0;i<files.length;i++){
       var fn=files[i].name||'';
-      if(fn.match(/\.json$/i)&&fn.indexOf('_reply.json')<0&&fn.indexOf('_trail.json')<0) reviews.push(files[i]);
+      if(fn.match(/\.json$/i)&&fn.indexOf('_reply.json')<0&&fn.indexOf('_trail.json')<0&&fn.indexOf('_ho.json')<0) reviews.push(files[i]);
     }
     if(!reviews.length){ toast('No supervisor reviews found in cloud.'); return; }
 
@@ -18796,9 +18799,20 @@ function _csLoadReviewCloud(role){
     function onFetched(){
       fetched++;
       if(fetched<reviews.length) return;
-      // All done
-      if(!pending.length){ toast('No pending supervisor reviews found.'); return; }
-      _csShowReviewPicker(pending, role);
+      // Build deduplicated list sorted by most-recent reviewedAt
+      var seen={};
+      pending.sort(function(a,b){
+        var ta=a._reviewedAt||a._submittedAt||'';
+        var tb=b._reviewedAt||b._submittedAt||'';
+        return ta<tb?1:-1;
+      });
+      var deduped=[];
+      for(var _di=0;_di<pending.length;_di++){
+        var _brc=pending[_di]._brcode||pending[_di].name;
+        if(!seen[_brc]){ seen[_brc]=true; deduped.push(pending[_di]); }
+      }
+      if(!deduped.length){ toast('No pending supervisor reviews found.'); return; }
+      _csShowReviewPicker(deduped, role);
     }
     for(var j=0;j<reviews.length;j++){
       (function(f){
@@ -18809,7 +18823,14 @@ function _csLoadReviewCloud(role){
             var rv=null;
             try{ rv=JSON.parse(_csB64Dec(data.content.replace(/\s/g,''))); }catch(e){}
             // Include only if status is pending or changes_requested (not approved/rejected)
-            if(rv&&(rv.status==='pending'||rv.status==='changes_requested')){ pending.push(f); }
+            if(rv&&(rv.status==='pending'||rv.status==='changes_requested')){
+              // Extract brcode for deduplication — fname format: {year}_{brcode}_{brname}
+              var _fnParts=(f.name.replace('.json','')).split('_');
+              f._brcode=_fnParts.length>1?_fnParts[1]:'';
+              f._reviewedAt=rv.reviewedAt||rv.submittedAt||'';
+              f._submittedAt=rv.submittedAt||'';
+              pending.push(f);
+            }
           }
           onFetched();
         }).catch(function(){ onFetched(); });
