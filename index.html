@@ -29984,7 +29984,7 @@ function _supRenderProgress(sessions,reviews){
       var brSessions=byYear[yr][brRaw];
       var brDisplay=brRaw.replace(/_/g,' ');
       var rv=reviews[yr+'_'+brRaw]||{};
-      var statusHtml=_supStatusBadge(rv.status||'');
+      var statusHtml=rv.hoReviewedAt?_supHoReviewedBadge(rv.hoDecision||''):_supStatusBadge(rv.status||'');
       var lastSave=''; var latestTs=0;
       brSessions.forEach(function(s){
         var t=s._savedAt?new Date(s._savedAt).getTime():0;
@@ -30013,6 +30013,9 @@ function _supRenderProgress(sessions,reviews){
       }
       if(rv.auditorRepliedAt){
         h+='<button onclick="_supViewAuditorReply(\''+esc(yr+'_'+brRaw)+'\',\''+esc(rv.branchDisplay||brDisplay)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-left:4px">&#128172; Auditor Replies</button>';
+      }
+      if(rv.hoReviewedAt){
+        h+='<button onclick="_supLoadUpdatedReviewByKey(\''+esc(yr+'_'+brRaw+'_ho')+'\',\'ho\')" style="padding:4px 12px;background:#6a3a8c;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-left:4px">&#127963; View HO Review</button>';
       }
       h+='</td></tr>';
     });
@@ -30101,6 +30104,15 @@ function _supStatusBadge(status){
   return '<span style="font-size:10.5px;font-weight:700;color:'+s[1]+';background:'+s[2]+';padding:3px 9px;border-radius:10px;white-space:nowrap">'+s[0]+'</span>';
 }
 
+function _supHoReviewedBadge(decision){
+  var labels={approved:'HO: Approved',changes_requested:'HO: Changes Req.',rejected:'HO: Rejected'};
+  var colors={approved:'#1a6030',changes_requested:'#8a3a8c',rejected:'#c0392b'};
+  var bgs={approved:'#e8f8ee',changes_requested:'#f4eefb',rejected:'#fdf0f0'};
+  var label=labels[decision]||'HO Reviewed';
+  var color=colors[decision]||'#6a3a8c';
+  var bg=bgs[decision]||'#f4eefb';
+  return '<span style="font-size:10.5px;font-weight:700;color:'+color+';background:'+bg+';padding:3px 9px;border-radius:10px;white-space:nowrap;border:1px solid '+color+'44">&#127963; '+esc(label)+'</span>';
+}
 function _supQuickForwardToHO(reviewKey, branchDisplay, sessionPath, region){
   if(!reviewKey){ toast('No review key.'); return; }
   var cfg=_csGetCfg();
@@ -31674,7 +31686,8 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       sessionPath: prevData.sessionPath||sessionPath||'',
       submittedBy: prevData.submittedBy||origSubmittedBy||'',
       submittedAt: prevData.submittedAt||origSubmittedAt||'',
-      reviewHistory: history
+      reviewHistory: history,
+      roSupNotifSlug: prevData.roSupNotifSlug||''
     };
     var isUpdate=history.length>0;
     var body={message:'[BRAINS] '+(isUpdate?'Review updated':'Review')+': '+reviewKey,content:_csB64Enc(JSON.stringify(reviewData,null,2))};
@@ -31720,6 +31733,25 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       // Notify auditor — amended message if this is an update
       if(isUpdate) _supNotifyAuditorAmended(reviewData);
       else _supNotifyAuditor(reviewData);
+      // If HO review: also stamp the base {baseKey}.json so RO dashboard shows "HO Reviewed"
+      if(reviewKey.slice(-3)==='_ho'){
+        var _hoBaseKey=reviewKey.slice(0,-3);
+        var _hoBasePath=_SUP_REVIEW_PATH+_hoBaseKey+'.json';
+        var _hoBaseUrl=_csRepoBase(cfg)+'/contents/'+_hoBasePath;
+        fetch(_hoBaseUrl,{headers:hdrs})
+        .then(function(r){return r.ok?r.json():null;})
+        .then(function(bf){
+          if(!bf||!bf.content) return;
+          var bd={};
+          try{bd=JSON.parse(_csB64Dec(bf.content.replace(/\s/g,'')));}catch(e){}
+          bd.hoReviewedAt=new Date().toISOString();
+          bd.hoDecision=decision;
+          bd.hoSupervisorName=reviewData.supervisorName;
+          var bb={message:'[BRAINS] HO reviewed: '+_hoBaseKey,content:_csB64Enc(JSON.stringify(bd,null,2))};
+          if(bf.sha) bb.sha=bf.sha;
+          return fetch(_hoBaseUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(bb)});
+        }).catch(function(){});
+      }
       var modal=document.getElementById('_supReviewModal');
       if(modal) modal.remove();
       var viewer=document.getElementById('_supViewer');
