@@ -12916,8 +12916,6 @@ function generateIssuedReport(forROCopy){
     if(rt) mBody+='<div class="modal-badge mb-rec">Recommendation</div><div class="modal-section ms-rec">'+_renderText(rt,{fontSize:'.88rem',color:'#2a3a50',lineHeight:'1.6'})+'</div>';
     var mbLarr=lastRefMap[o.id]||'';
     if(mbLarr) mBody+='<div class="modal-badge" style="background:#fff3e8;color:#8a3000;border:1px solid #f0b080">&#128196; LARR</div><div class="modal-section" style="color:#5a2000;font-weight:600">'+e(mbLarr)+'</div>';
-    var mbAxRef=getObsAnnexRef(o.id);
-    if(mbAxRef) mBody+='<div class="modal-badge" style="background:#e8f0fa;color:#1a3a5c;border:1px solid #b0c8e8">Annexure Ref</div><div class="modal-section" style="color:#1a3a5c;font-weight:700">'+e(mbAxRef)+'</div>';
     mBody+=_obsAnnexBadges(o.id,false);
     if(resp.bh!==null&&resp.bh!=='') mBody+='<div class="modal-badge mb-resp">Auditee Response (HOS)</div><div class="modal-section ms-resp">'+e(resp.bh)+'</div>';
     if(resp.ro!==null&&resp.ro!=='') mBody+='<div class="modal-badge mb-roresp">RO Response</div><div class="modal-section ms-resp">'+e(resp.ro)+'</div>';
@@ -13173,8 +13171,6 @@ function generateIssuedReport(forROCopy){
     if(rt) mBody+='<div class="modal-badge mb-rec">Recommendation</div><div class="modal-section ms-rec">'+_renderText(rt,{fontSize:'.88rem',color:'#2a3a50',lineHeight:'1.6'})+'</div>';
     var mbLarr2=lastRefMap[o.id]||'';
     if(mbLarr2) mBody+='<div class="modal-badge" style="background:#fff3e8;color:#8a3000;border:1px solid #f0b080">&#128196; LARR</div><div class="modal-section" style="color:#5a2000;font-weight:600">'+e(mbLarr2)+'</div>';
-    var mbAxRef2=getObsAnnexRef(o.id);
-    if(mbAxRef2) mBody+='<div class="modal-badge" style="background:#e8f0fa;color:#1a3a5c;border:1px solid #b0c8e8">Annexure Ref</div><div class="modal-section" style="color:#1a3a5c;font-weight:700">'+e(mbAxRef2)+'</div>';
     mBody+=_obsAnnexBadges(o.id,false);
     if(resp.bh!==null&&resp.bh!=='') mBody+='<div class="modal-badge mb-resp">Auditee Response (HOS)</div><div class="modal-section ms-resp">'+e(resp.bh)+'</div>';
     if(resp.ro!==null&&resp.ro!=='') mBody+='<div class="modal-badge mb-roresp">RO Response</div><div class="modal-section ms-resp">'+e(resp.ro)+'</div>';
@@ -13453,7 +13449,9 @@ function generateIssuedReport(forROCopy){
     +'<button class="modal-close" onclick="closeModal()">&#10005;</button></div>'
     +'<div class="modal-body" id="modalBody"></div></div></div>'
     // Floating KPI back-banner (hidden by default)
-    +'<div id="kpi-back-banner" style="display:none;position:fixed;bottom:1.4rem;right:1.4rem;z-index:9000;background:var(--primary);color:#fff;padding:.55rem 1.1rem;border-radius:24px;font-size:.82rem;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25);align-items:center;gap:.4rem;white-space:nowrap" onclick="_kpiBannerClick()"></div>';
+    +'<div id="kpi-back-banner" style="display:none;position:fixed;bottom:1.4rem;right:1.4rem;z-index:9000;background:var(--primary);color:#fff;padding:.55rem 1.1rem;border-radius:24px;font-size:.82rem;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25);align-items:center;gap:.4rem;white-space:nowrap" onclick="_kpiBannerClick()"></div>'
+    // Floating Annexure back-banner (hidden by default)
+    +'<div id="anx-back-banner" style="display:none;position:fixed;bottom:1.4rem;left:1.4rem;z-index:9000;background:var(--accent);color:#1a1a00;padding:.55rem 1.1rem;border-radius:24px;font-size:.82rem;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.25);align-items:center;gap:.4rem;white-space:nowrap" onclick="_anxGoBack()"></div>';
 
   var kpiModals=sharedModal;
 
@@ -14422,6 +14420,53 @@ function generateIssuedReport(forROCopy){
     +'    highlightSynRow(this.getAttribute("href").slice(1));\n'
     +'  });\n'
     +'});\n'
+    // Annexure back-nav — called when user clicks an annexure badge in the report or VB modal
+    +'var _anxSrcObsId="";\n'
+    +'var _anxSrcObsLbl="";\n'
+    +'function _anxNav(obsId,obsLbl){\n'
+    +'  _anxSrcObsId=obsId;\n'
+    +'  _anxSrcObsLbl=obsLbl;\n'
+    +'  var b=document.getElementById("anx-back-banner");\n'
+    +'  if(b){b.innerHTML="&#8592; Back to <strong>Obs "+obsLbl+"</strong>";b.style.display="flex";}\n'
+    +'}\n'
+    +'function _anxGoBack(){\n'
+    +'  var b=document.getElementById("anx-back-banner");\n'
+    +'  if(b)b.style.display="none";\n'
+    +'  if(!_anxSrcObsId)return;\n'
+    +'  var card=document.getElementById("obs-"+_anxSrcObsId);\n'
+    +'  if(!card)return;\n'
+    +'  var el=card.parentNode;\n'
+    +'  while(el&&el!==document.body){\n'
+    +'    if(el.classList&&el.classList.contains("cat-group-body")&&el.classList.contains("collapsed")){\n'
+    +'      var gid=el.id.replace(/-body$/,"");\n'
+    +'      toggleCatGroup(gid);\n'
+    +'    }\n'
+    +'    el=el.parentNode;\n'
+    +'  }\n'
+    +'  setTimeout(function(){\n'
+    +'    card.scrollIntoView({behavior:"smooth",block:"start"});\n'
+    +'    card.style.outline="3px solid var(--accent)";\n'
+    +'    card.style.outlineOffset="4px";\n'
+    +'    setTimeout(function(){card.style.outline="";card.style.outlineOffset="";},2000);\n'
+    +'  },80);\n'
+    +'  _anxSrcObsId="";\n'
+    +'}\n'
+    // Wire up all annexure badge links at page load — adds _anxNav call + closes modal if open
+    +'document.addEventListener("DOMContentLoaded",function(){\n'
+    +'  document.querySelectorAll("a[href^=\'#anx-\']").forEach(function(a){\n'
+    +'    var obsCard=a.closest(".obs-block");\n'
+    +'    if(!obsCard)return;\n'
+    +'    var obsId=obsCard.id.replace(/^obs-/,"");\n'
+    +'    var obsLblEl=obsCard.querySelector(".obs-num");\n'
+    +'    var obsLbl=obsLblEl?obsLblEl.textContent.trim():obsId;\n'
+    +'    a.addEventListener("click",function(){\n'
+    +'      var mo=document.getElementById("repModal");\n'
+    +'      if(mo&&mo.classList.contains("active"))closeModal();\n'
+    +'      _anxNav(obsId,obsLbl);\n'
+    +'    });\n'
+    +'  });\n'
+    +'});\n'
+
     // _highRiskNav — scroll to synopsis row + show back-to-HIGH-RISK banner
     +'function _highRiskNav(synId){\n'
     +'  _removeKpiBanner();\n'
