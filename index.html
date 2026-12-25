@@ -4484,7 +4484,8 @@ function _getFormulaCfg(){
     srHigh:1.00,srMtoH:0.64,srLtoM:0.40,srLow:0.20,
     complexityDefault:50,
     areaWeights:defAW,
-    sensSugW1:60,sensSugW2:25,sensSugW3:15,
+    sensSugW1:50,sensSugW2:20,sensSugW3:15,sensSugW4:15,
+    sensSugMatIsolated:0.33,sensSugMatSignificant:0.67,sensSugMatSystemic:1.00,
     sensSugHigh:0.85,sensSugMtoH:0.60,sensSugLtoM:0.38};
   try{
     var s=localStorage.getItem('_BRAINS_FORMULA_CFG');
@@ -4507,6 +4508,10 @@ function _getFormulaCfg(){
       if(p.sensSugW1!==undefined)    d.sensSugW1=parseInt(p.sensSugW1)||d.sensSugW1;
       if(p.sensSugW2!==undefined)    d.sensSugW2=parseInt(p.sensSugW2)||d.sensSugW2;
       if(p.sensSugW3!==undefined)    d.sensSugW3=parseInt(p.sensSugW3)||d.sensSugW3;
+      if(p.sensSugW4!==undefined)    d.sensSugW4=parseInt(p.sensSugW4)||d.sensSugW4;
+      if(p.sensSugMatIsolated!==undefined)  d.sensSugMatIsolated=parseFloat(p.sensSugMatIsolated)||d.sensSugMatIsolated;
+      if(p.sensSugMatSignificant!==undefined) d.sensSugMatSignificant=parseFloat(p.sensSugMatSignificant)||d.sensSugMatSignificant;
+      if(p.sensSugMatSystemic!==undefined)  d.sensSugMatSystemic=parseFloat(p.sensSugMatSystemic)||d.sensSugMatSystemic;
       if(p.sensSugHigh!==undefined)  d.sensSugHigh=parseFloat(p.sensSugHigh)||d.sensSugHigh;
       if(p.sensSugMtoH!==undefined)  d.sensSugMtoH=parseFloat(p.sensSugMtoH)||d.sensSugMtoH;
       if(p.sensSugLtoM!==undefined)  d.sensSugLtoM=parseFloat(p.sensSugLtoM)||d.sensSugLtoM;
@@ -4596,7 +4601,7 @@ function getSuggestedSens(obsId){
 function getSuggestedSensDetail(obsId){
   var fc=_getFormulaCfg();
   var srMap={High:fc.srHigh,'M to H':fc.srMtoH,'L to M':fc.srLtoM,Low:fc.srLow};
-  var w1=fc.sensSugW1/100, w2=fc.sensSugW2/100, w3=fc.sensSugW3/100;
+  var w1=fc.sensSugW1/100, w2=fc.sensSugW2/100, w3=fc.sensSugW3/100, w4=fc.sensSugW4/100;
 
   // ── Factor 1: Historical Sensitivity (average rating from previous reports) ──
   // No suggestion if no previous reports are loaded (first-time audit)
@@ -4637,14 +4642,27 @@ function getSuggestedSensDetail(obsId){
   var cpxNorm=Math.min(1.0, Math.max(0, cpxScore/100));
   var cpxBasis='Complexity score: '+cpxScore+'/100'+(cpxScore===fc.complexityDefault?' (default)':'');
 
+  // ── Factor 4: Materiality (instance count + financial impact) ──
+  var obs4=_getObsRecord(obsId);
+  var obsText4='';
+  if(obs4) obsText4=obsText4||(obs4.observation||'');
+  var inst4=parseObsInstances(obsId, obsText4);
+  var matNorm=0;
+  var matBasis='';
+  if(inst4.label==='Systemic / Pervasive'){matNorm=fc.sensSugMatSystemic;matBasis='Systemic / Pervasive ('+inst4.count+' instances, Rs.'+inst4.amount.toLocaleString()+')';}
+  else if(inst4.label==='Significant'){matNorm=fc.sensSugMatSignificant;matBasis='Significant ('+inst4.count+' instances, Rs.'+inst4.amount.toLocaleString()+')';}
+  else if(inst4.label==='Isolated / Limited'){matNorm=fc.sensSugMatIsolated;matBasis='Isolated / Limited ('+inst4.count+' instances, Rs.'+inst4.amount.toLocaleString()+')';}
+  else{matNorm=0;matBasis='Not Quantified (no instance count or amount entered)';}
+
   // ── Weighted combination ──
-  var score=Math.round(((w1*histNorm)+(w2*areaNorm)+(w3*cpxNorm))*100)/100;
+  var score=Math.round(((w1*histNorm)+(w2*areaNorm)+(w3*cpxNorm)+(w4*matNorm))*100)/100;
   var rating=score>=fc.sensSugHigh?'High':score>=fc.sensSugMtoH?'M to H':score>=fc.sensSugLtoM?'L to M':'Low';
   return {rating:rating, score:score,
     histNorm:histNorm,   histBasis:histBasis,
     areaNorm:areaNorm,   areaBasis:areaBasis,
     cpxNorm:cpxNorm,     cpxBasis:cpxBasis,
-    w1:w1,w2:w2,w3:w3};
+    matNorm:matNorm,     matBasis:matBasis,
+    w1:w1,w2:w2,w3:w3,w4:w4};
 }
 
 function updateFwSuggestion(obsId){
@@ -4658,7 +4676,8 @@ function updateFwSuggestion(obsId){
   var tip='System Score: '+det.score+'\n'+
     'History ('+Math.round(det.w1*100)+'%): '+det.histBasis+'\n'+
     'Area Weight ('+Math.round(det.w2*100)+'%): '+det.areaBasis+'\n'+
-    'Complexity ('+Math.round(det.w3*100)+'%): '+det.cpxBasis;
+    'Complexity ('+Math.round(det.w3*100)+'%): '+det.cpxBasis+'\n'+
+    'Materiality ('+Math.round(det.w4*100)+'%): '+det.matBasis;
   el.innerHTML='<span title="'+tip.replace(/"/g,'&quot;').replace(/\n/g,'&#10;')+'" style="font-size:10px;background:'+c+';color:#fff;border-radius:3px;padding:1px 6px;font-weight:700;margin-left:4px;cursor:help">&#9432; System: '+sug+' (score '+det.score+')</span>'
     +(already
       ?'<span style="font-size:10px;color:'+c+';margin-left:4px;font-weight:700">&#10003; Applied</span>'
@@ -12843,8 +12862,6 @@ function generateIssuedReport(forROCopy){
     var adjInherent=inst.uplift>0?upliftRisk(fw.mx.inherent,inst.uplift):fw.mx.inherent;
     var adjResidual=inst.uplift>0?upliftRisk(fw.mx.residual,inst.uplift):fw.mx.residual;
     function resChip(val){var c='#7f8c8d';if(val==='High')c='#c0392b';else if(val==='Medium-High')c='#e67e22';else if(val==='Medium')c='#2980b9';else if(val==='Low-Medium')c='#2e86ab';else if(val==='Low')c='#27ae60';return'<span style="display:inline-block;background:'+c+';color:#fff;border-radius:20px;padding:.1rem .6rem;font-size:.7rem;font-weight:700;white-space:nowrap">'+val+'</span>';}
-    var matBg=inst.label==='Systemic / Pervasive'?'#c0392b':inst.label==='Significant'?'#e67e22':inst.label==='Isolated / Limited'?'#2980b9':'#95a5a6';
-    var matChip='<span style="display:inline-block;background:'+matBg+';color:#fff;border-radius:20px;padding:.1rem .6rem;font-size:.68rem;font-weight:700;white-space:nowrap">'+inst.label+'</span>';
     var iboxes='';
     if(ot) iboxes+='<div class="ibox ifind"><span class="ibox-lbl">&#128269; Finding</span>'+_renderText(ot,{fontSize:'.86rem',lineHeight:'1.65',color:'#2a3a50'})+'</div>';
     if(rt) iboxes+='<div class="ibox irec"><span class="ibox-lbl">&#9989; Recommendation</span>'+_renderText(rt,{fontSize:'.86rem',lineHeight:'1.65',color:'#2a3a50'})+'</div>';
@@ -12861,14 +12878,13 @@ function generateIssuedReport(forROCopy){
     // Risk-Based Framework panel inside detail expansion
     var finObsType=(obsTypeMap[o.id]||'New').toLowerCase();
     var wasUplifted=(adjInherent!==fw.mx.inherent);
-    var instBadgeColor=inst.label==='Systemic / Pervasive'?'#c0392b':inst.label==='Significant'?'#e67e22':inst.label==='Isolated / Limited'?'#2980b9':'#95a5a6';
-    var instBox='<div style="background:#f7f9fc;border:1px solid #dde2ea;border-radius:6px;padding:.45rem .65rem;margin-top:.45rem;font-size:.76rem">'
-      +'<div style="font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:#555;margin-bottom:.25rem">&#128202; Materiality Analysis</div>'
-      +(inst.count>0?'<div>Instances: <strong>'+inst.count+'</strong></div>':'')
+    var instBox=(inst.count>0||inst.amount>0)?'<div style="background:#f7f9fc;border:1px solid #dde2ea;border-radius:6px;padding:.45rem .65rem;margin-top:.45rem;font-size:.76rem">'
+      +'<div style="font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:#555;margin-bottom:.25rem">&#128202; Instances &amp; Financial Impact</div>'
+      +(inst.count>0?'<div>Instances found: <strong>'+inst.count+'</strong></div>':'')
       +(inst.amount>0?'<div>Financial Impact: <strong>Rs. '+inst.amount.toLocaleString()+'</strong></div>':'')
       +(inst.sources.length?'<div style="color:#777;font-size:.7rem;margin-top:.15rem">Sources: '+inst.sources.join(' &bull; ')+'</div>':'')
-      +'<div style="margin-top:.25rem">Materiality: <span style="display:inline-block;background:'+instBadgeColor+';color:#fff;border-radius:20px;padding:.08rem .55rem;font-size:.68rem;font-weight:700">'+inst.label+'</span>'
-      +(wasUplifted?' <span style="color:#c0392b;font-size:.68rem;font-weight:700">&uarr; Risk uplifted</span>':'')+'</div></div>';
+      +'<div style="font-size:.7rem;color:#1a5080;margin-top:.25rem;font-style:italic">These values contribute to the sensitivity suggestion formula (W4 factor).</div>'
+      +'</div>':'';
     function fwC(lbl2,val){var c='#7f8c8d';if(val==='High')c='#c0392b';else if(val==='Medium-High')c='#e67e22';else if(val==='Medium')c='#2980b9';else if(val==='Low-Medium')c='#2e86ab';else if(val==='Low')c='#27ae60';return'<tr><td style="padding:2px 8px 2px 0;font-size:.62rem;color:#666;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;vertical-align:middle">'+lbl2+'</td><td style="padding:2px 0;vertical-align:middle"><span style="display:inline-block;background:'+c+';color:#fff;border-radius:20px;padding:.08rem .55rem;font-size:.68rem;font-weight:700">'+val+'</span></td></tr>';}
     iboxes+='<div style="margin-top:.8rem;border:1px solid #b8d4ec;border-radius:8px;overflow:hidden">'
       +'<div style="background:#1a3557;color:#fff;padding:.38rem .8rem;font-size:.74rem;font-weight:700;letter-spacing:.5px">&#128203; Risk-Based Audit Framework</div>'
@@ -12902,7 +12918,7 @@ function generateIssuedReport(forROCopy){
             :'the control is <strong>not being effectively implemented</strong>; non-compliance with requirements was observed. '
           )
         )
-        +(inst.count>0?'<strong>'+inst.count+' instance'+(inst.count!==1?'s':'')+' identified</strong>, indicating a '+inst.label.toLowerCase()+' control failure. ':' ')
+        +(inst.count>0?'<strong>'+inst.count+' instance'+(inst.count!==1?'s':'')+' identified</strong>. ':' ')
         +'Findings and recommendations are above.</div>'
       +'</div></div></div>';
     // Populate verbatim modal data
@@ -12932,11 +12948,10 @@ function generateIssuedReport(forROCopy){
       +'<td>'+e(o.title)+(o.category?'<br><span class="cat">'+e(o.category)+'</span>':'')+(synType==='repeated'&&priorRef?'<br><span style="display:inline-block;margin-top:2px;font-size:.67rem;font-weight:700;background:#fff0e6;color:#b04800;border:1px solid #f0b080;border-radius:4px;padding:0 5px">LARR: '+e(_larrBadge)+'</span>':'')+'</td>'
       +'<td>'+rk+'</td>'
       +'<td>'+resChip(adjResidual)+'</td>'
-      +'<td>'+matChip+'</td>'
       +'<td>'+e(ref)+'</td>'
       +'<td style="white-space:nowrap"><button class="det-btn" id="btn-'+id+'" onclick="toggleDetail(\'dt-'+id+'\',this)" title="Expand inline detail">&#9660; Detail</button></td>'
       +'</tr>'
-      +'<tr id="dt-'+id+'" class="detail-row" style="display:none"><td colspan="7" style="padding:0"><div class="detail-panel">'+iboxes+'</div></td></tr>';
+      +'<tr id="dt-'+id+'" class="detail-row" style="display:none"><td colspan="6" style="padding:0"><div class="detail-panel">'+iboxes+'</div></td></tr>';
   }
 
   // Verbatim data store — keyed by obs id string e.g. "1-2"
@@ -13217,7 +13232,7 @@ function generateIssuedReport(forROCopy){
       h+='<div class="cat-group-body collapsed" id="'+_stid+'-body">';
       h+='<table class="syn-table" style="margin-bottom:.4rem"><thead><tr>'
         +'<th style="width:48px">#</th><th>Observation</th><th style="width:88px">Auditor Risk</th>'
-        +'<th style="width:100px">Residual Risk</th><th style="width:110px">Materiality</th>'
+        +'<th style="width:100px">Residual Risk</th>'
         +'<th style="width:60px">Ref.</th><th style="width:90px">Detail</th></tr></thead><tbody>';
       for(var _ssi=0;_ssi<_scl.length;_ssi++) h+=synRow(_scl[_ssi]);
       h+='</tbody></table>';
@@ -14047,7 +14062,6 @@ function generateIssuedReport(forROCopy){
         +'  {key:"rrName",  label:"Risk Name",   w:"140px", align:"left",  sortFn:function(a,b){return a.rrName.localeCompare(b.rrName);}},\n'
         +'  {key:"risk",    label:"Auditor Risk",w:"90px",  align:"center",sortFn:function(a,b){return a.riskN-b.riskN;}},\n'
         +'  {key:"residual",label:"Residual",    w:"90px",  align:"center",sortFn:function(a,b){return a.resN-b.resN;}},\n'
-        +'  {key:"mat",     label:"Materiality", w:"110px", align:"center",sortFn:function(a,b){return a.matN-b.matN;}},\n'
         +'  {key:"caId",    label:"Control ID",  w:"90px",  align:"left",  sortFn:function(a,b){return a.caId.localeCompare(b.caId);}},\n'
         +'  {key:"caName",  label:"Control Activity",w:"",  align:"left",  sortFn:function(a,b){return a.caName.localeCompare(b.caName);}}\n'
         +'];\n'
@@ -14158,7 +14172,6 @@ function generateIssuedReport(forROCopy){
         +'      tr.appendChild(mkTd(\'<span style="font-size:.77rem;color:#c0392b;font-weight:600">\'+d.rrName+"</span>"));\n'
         +'      tr.appendChild(mkTd(\'<span style="display:inline-block;background:\'+(  _riskBg[d.risk]||"#f4f4f4")+\';color:\'+(_riskCol[d.risk]||"#555")+\';border-radius:20px;padding:.08rem .55rem;font-size:.68rem;font-weight:700;white-space:nowrap">\'+d.risk+"</span>","center"));\n'
         +'      tr.appendChild(mkTd(\'<span style="display:inline-block;background:\'+(_riskBg[d.residual]||"#f4f4f4")+\';color:\'+(_riskCol[d.residual]||"#555")+\';border-radius:20px;padding:.08rem .55rem;font-size:.68rem;font-weight:700;white-space:nowrap">\'+d.residual+"</span>","center"));\n'
-        +'      tr.appendChild(mkTd(\'<span style="display:inline-block;background:\'+(_matBg[d.mat]||"#95a5a6")+\';color:#fff;border-radius:20px;padding:.08rem .55rem;font-size:.67rem;font-weight:700;white-space:nowrap">\'+d.mat+"</span>","center"));\n'
         +'      tr.appendChild(mkTd(\'<span style="background:#1a7a4a;color:#fff;border-radius:4px;padding:.1rem .4rem;font-size:.67rem;font-weight:700">\'+d.caId+"</span>","left","white-space:nowrap"));\n'
         +'      tr.appendChild(mkTd(\'<span style="font-size:.77rem;color:#1a7a4a;font-weight:600">\'+d.caName+"</span>"));\n'
         +'      bd.appendChild(tr);\n'
@@ -23696,8 +23709,8 @@ function ra_methodologyHtml(){
     +'<div style="background:#e8f8ee;border:1px solid #90d8b0;border-radius:7px;padding:10px 14px;margin-bottom:14px">'
     +'<div style="font-size:12px;font-weight:800;color:#1a5230;margin-bottom:6px">&#127919; The Formula</div>'
     +'<div style="background:#0a3a1a;border-radius:6px;padding:10px 16px;font-family:monospace;font-size:12px;color:#80f0a0;line-height:2;margin-bottom:10px">'
-    +'<span style="color:#40e070;font-weight:700">Score</span> = (W1 &times; History) + (W2 &times; Area) + (W3 &times; Complexity)'
-    +'<div style="font-size:10.5px;color:#50a870;margin-top:2px">W1 = '+_fc2.sensSugW1+'%&nbsp;&nbsp;W2 = '+_fc2.sensSugW2+'%&nbsp;&nbsp;W3 = '+_fc2.sensSugW3+'%&nbsp;&nbsp;(configurable in Admin &rsaquo; Formula Settings &rsaquo; Section 6)</div>'
+    +'<span style="color:#40e070;font-weight:700">Score</span> = (W1 &times; History) + (W2 &times; Area) + (W3 &times; Complexity) + (W4 &times; Materiality)'
+    +'<div style="font-size:10.5px;color:#50a870;margin-top:2px">W1 = '+_fc2.sensSugW1+'%&nbsp;&nbsp;W2 = '+_fc2.sensSugW2+'%&nbsp;&nbsp;W3 = '+_fc2.sensSugW3+'%&nbsp;&nbsp;W4 = '+_fc2.sensSugW4+'%&nbsp;&nbsp;(configurable in Admin &rsaquo; Formula Settings &rsaquo; Section 6)</div>'
     +'</div>'
     +'<div style="font-size:11px;color:#2a4a30;background:#d0f0d8;border-radius:5px;padding:7px 12px">&#9432; <strong>No suggestion is shown for first-time audits</strong> — the formula requires at least one previous report to have been loaded in Risk Assessment. Without that, the system cannot assess historical risk and shows nothing rather than guessing.</div>'
     +'</div>'
@@ -23737,11 +23750,22 @@ function ra_methodologyHtml(){
     +'<div style="text-align:center;font-weight:900;font-size:14px;color:#2980b9;white-space:nowrap">W3 = '+_fc2.sensSugW3+'%</div>'
     +'</div>'
 
+    +'<div style="display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:start;background:#fde8f8;border-radius:7px;padding:10px 14px;border-left:4px solid #9b0070">'
+    +'<div style="font-size:18px;text-align:center">&#128202;</div>'
+    +'<div><div style="font-weight:800;color:#7a0060;font-size:12px">Factor 4 — Materiality (Instance Count &amp; Financial Impact)</div>'
+    +'<div style="font-size:11.5px;color:#4a5a70;line-height:1.6;margin-top:3px">The auditor enters instance count and financial impact in the Framework tab during fieldwork. BRAINS also auto-detects instance counts from inline tables in the finding text. These are converted to a 0–1 tier value (Systemic/Pervasive='+_fc2.sensSugMatSystemic+', Significant='+_fc2.sensSugMatSignificant+', Isolated/Limited='+_fc2.sensSugMatIsolated+', Not Quantified=0.00). This factor is 0 when no data is entered — the formula still works; the remaining factors carry the full weight proportionally. This replaces the separate Materiality column that was previously shown in the synopsis.</div>'
+    +'<div style="margin-top:7px;background:#3a0030;border-radius:5px;padding:7px 12px;font-family:monospace;font-size:11px;color:#f0a0d8;line-height:1.8">'
+    +'Materiality = tier value based on instance count or financial amount'
+    +'<div style="color:#c070a0;font-size:10.5px;margin-top:2px">Example: 8 instances found &rarr; Significant tier &rarr; mat = <strong style="color:#fff">'+_fc2.sensSugMatSignificant+'</strong>&nbsp;|&nbsp;No data entered &rarr; Not Quantified &rarr; mat = <strong style="color:#fff">0.00</strong></div>'
+    +'</div></div>'
+    +'<div style="text-align:center;font-weight:900;font-size:14px;color:#9b0070;white-space:nowrap">W4 = '+_fc2.sensSugW4+'%</div>'
+    +'</div>'
+
     +'</div>'
 
     +'<div style="background:#e8f4fb;border:1px solid #90c8e8;border-radius:7px;padding:10px 14px;margin-bottom:14px">'
     +'<div style="font-size:12px;font-weight:800;color:#1a5080;margin-bottom:10px">&#127919; Combined Score Converts to a Sensitivity Suggestion</div>'
-    +'<p style="font-size:11.5px;color:#2a3a50;line-height:1.7;margin:0 0 8px">The three factors are combined into one score between 0.00 and 1.00. The system converts this into a suggested sensitivity level using configurable thresholds (set in Admin &rsaquo; Formula Settings &rsaquo; Section 6):</p>'
+    +'<p style="font-size:11.5px;color:#2a3a50;line-height:1.7;margin:0 0 8px">The four factors are combined into one score between 0.00 and 1.00. The system converts this into a suggested sensitivity level using configurable thresholds (set in Admin &rsaquo; Formula Settings &rsaquo; Section 6):</p>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;margin-bottom:10px">'
     +'<span style="background:#c0392b;color:#fff;padding:4px 12px;border-radius:5px">&#128308; High &mdash; score &ge; '+_fc2.sensSugHigh+'</span>'
     +'<span style="background:#d07020;color:#fff;padding:4px 12px;border-radius:5px">&#128992; M to H &mdash; score &ge; '+_fc2.sensSugMtoH+'</span>'
@@ -23749,11 +23773,12 @@ function ra_methodologyHtml(){
     +'<span style="background:#1a7030;color:#fff;padding:4px 12px;border-radius:5px">&#128994; Low &mdash; below '+_fc2.sensSugLtoM+'</span>'
     +'</div>'
     +'<div style="background:#1a3a5c;border-radius:5px;padding:8px 14px;font-family:monospace;font-size:11px;color:#a8d8f0;line-height:2;margin-bottom:10px">'
-    +'<span style="color:#c9962a;font-weight:700">Worked example</span> — Expenditure Exceeded Budget (Branch Imprest area, Branch complexity 65):<br>'
+    +'<span style="color:#c9962a;font-weight:700">Worked example</span> — Expenditure Exceeded Budget (Branch Imprest area, Branch complexity 65, 8 instances found):<br>'
     +'History: rated High in 2 reports, M-to-H in 1 &rarr; avg = (1.00+1.00+0.64)&divide;3 = 0.88<br>'
     +'Area: Branch Imprest weight 0.25 (highest) &rarr; 0.25&divide;0.25 = 1.00<br>'
     +'Complexity: 65&divide;100 = 0.65<br>'
-    +'<span style="color:#40c0ff">Score = ('+_fc2.sensSugW1/100+' &times; 0.88) + ('+_fc2.sensSugW2/100+' &times; 1.00) + ('+_fc2.sensSugW3/100+' &times; 0.65) = <strong style="color:#fff">0.88</strong> &rarr; &#128308; High</span>'
+    +'Materiality: 8 instances &rarr; Significant &rarr; '+_fc2.sensSugMatSignificant+'<br>'
+    +'<span style="color:#40c0ff">Score = ('+_fc2.sensSugW1/100+' &times; 0.88) + ('+_fc2.sensSugW2/100+' &times; 1.00) + ('+_fc2.sensSugW3/100+' &times; 0.65) + ('+_fc2.sensSugW4/100+' &times; '+_fc2.sensSugMatSignificant+') = <strong style="color:#fff">'+Math.round((_fc2.sensSugW1/100*0.88+_fc2.sensSugW2/100*1.00+_fc2.sensSugW3/100*0.65+_fc2.sensSugW4/100*_fc2.sensSugMatSignificant)*100)/100+'</strong> &rarr; &#128308; High</span>'
     +'</div>'
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
     +'<div style="background:#fff;border-radius:6px;padding:10px 12px;border-left:3px solid #2980b9">'
@@ -25130,7 +25155,7 @@ function _w2rBuildHtml(d){
   +'<button class="sfb" onclick="filterSyn(\'Low\',this)">&#128995; Low ('+cntLow+')</button>'
   +'<button class="sfb" onclick="filterSyn(\'rep\',this)">Repeated ('+cntRep+')</button>'
   +'<button class="sfb" onclick="filterSyn(\'new\',this)">New ('+cntNew+')</button>'
-  +'</div><div class="st_"><div class="shdr"><div>Ref</div><div>Observation</div><div>Type</div><div>Auditor Risk</div><div>Residual Risk</div><div>Materiality</div><div>Detail</div></div><div id="synr">'+synHtml+'</div></div></div>\n'
+  +'</div><div class="st_"><div class="shdr"><div>Ref</div><div>Observation</div><div>Type</div><div>Auditor Risk</div><div>Residual Risk</div><div>Detail</div></div><div id="synr">'+synHtml+'</div></div></div>\n'
   +'<div id="tobservations" class="sc">'+cardsHtml+'</div>\n'
   +'<div id="tmethodology" class="sc">'+methSection+'</div>\n'
   +'<div id="om"><div class="mb"><div class="mhd"><h2 id="mttl">Detail</h2><button class="mc" onclick="closeM()">&#10005;</button></div><div class="mbdy" id="mbdy"></div></div></div>\n'
@@ -32585,28 +32610,50 @@ function _adminRenderFormulaSettings(c){
     // ── Section 6: Sensitivity Suggestion Formula ─────────────────
     +'<div style="'+sec+'">'
     +'<div style="'+hdr+'background:#e8f8ee;color:#1a5230;border-left:4px solid #1a5230">&#127919; Section 6 — Sensitivity Suggestion Formula</div>'
-    +'<div style="font-size:11.5px;color:#555;margin-bottom:14px;line-height:1.6">Controls the new <strong>3-factor sensitivity suggestion</strong> shown during fieldwork. The system suggests a rating based on: (1) how this observation was rated in previous reports, (2) how important its audit area is, and (3) how complex this branch is. <strong>The three contribution weights must add up to 100%.</strong> No suggestion is made if no previous reports are loaded (first-time audit).</div>'
+    +'<div style="font-size:11.5px;color:#555;margin-bottom:14px;line-height:1.6">Controls the <strong>4-factor sensitivity suggestion</strong> shown during fieldwork. The system suggests a rating based on: (1) how this observation was rated in previous reports, (2) how important its audit area is, (3) how complex this branch is, and (4) how widespread the finding is (instance count &amp; financial impact). <strong>All four weights must add up to 100%.</strong> No suggestion is made if no previous reports are loaded (first-time audit). The separate Materiality column has been removed — materiality data now flows directly into the sensitivity formula through W4.</div>'
 
     +'<div style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Contribution Weights (%)</div>'
-    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:14px">'
     +'<div style="background:#e8f8ee;border-radius:6px;padding:10px">'
     +'<label style="'+lbl+'color:#1a5230">W1 — Sensitivity History</label>'
     +'<input id="_fCfg_ssW1" type="number" value="'+fc.sensSugW1+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
-    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 60% — weight of past sensitivity ratings</div></div>'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 50% — weight of past sensitivity ratings</div></div>'
     +'<div style="background:#fdf4e0;border-radius:6px;padding:10px">'
     +'<label style="'+lbl+'color:#7a4800">W2 — Area Weight</label>'
     +'<input id="_fCfg_ssW2" type="number" value="'+fc.sensSugW2+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
-    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 25% — weight of audit area importance</div></div>'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 20% — weight of audit area importance</div></div>'
     +'<div style="background:#eaf4fb;border-radius:6px;padding:10px">'
     +'<label style="'+lbl+'color:#1a4a6a">W3 — Branch Complexity</label>'
     +'<input id="_fCfg_ssW3" type="number" value="'+fc.sensSugW3+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
     +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 15% — weight of branch complexity score</div></div>'
+    +'<div style="background:#fde8f8;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#7a0060">W4 — Materiality</label>'
+    +'<input id="_fCfg_ssW4" type="number" value="'+fc.sensSugW4+'" min="0" max="100" style="'+inp+'" oninput="_sensSugCheckSum()">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 15% — weight of instance count &amp; financial impact</div></div>'
     +'</div>'
     +'<div id="_fCfgSsWarn" style="font-size:11.5px;color:#c0392b;font-weight:700;display:none">&#9888; Contribution weights do not add up to 100% — please correct before saving.</div>'
     +'<div id="_fCfgSsSum" style="font-size:11px;color:#555;margin-top:2px;margin-bottom:14px"></div>'
 
+    +'<div style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Materiality Factor Values (W4 normalised inputs 0.00–1.00)</div>'
+    +'<div style="font-size:11px;color:#777;margin-bottom:8px">The Materiality factor is computed from instance count and financial impact entered by the auditor in the Framework tab. These values set the normalised score for each materiality tier (0 = no contribution; 1 = full contribution).</div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">'
+    +'<div style="background:#fde8e8;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#9b1a1a">Systemic / Pervasive value</label>'
+    +'<input id="_fCfg_ssMatSys" type="number" value="'+fc.sensSugMatSystemic+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 1.00 (15+ instances or Rs. 1M+)</div></div>'
+    +'<div style="background:#fff0e0;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#b04400">Significant value</label>'
+    +'<input id="_fCfg_ssMatSig" type="number" value="'+fc.sensSugMatSignificant+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 0.67 (5–14 instances or Rs. 100k–999k)</div></div>'
+    +'<div style="background:#eaf4fb;border-radius:6px;padding:10px">'
+    +'<label style="'+lbl+'color:#1a4a6a">Isolated / Limited value</label>'
+    +'<input id="_fCfg_ssMatIso" type="number" value="'+fc.sensSugMatIsolated+'" min="0" max="1" step="0.01" style="'+inp+'">'
+    +'<div style="font-size:10px;color:#888;margin-top:3px">Default: 0.33 (2+ instances or any amount)</div></div>'
+    +'</div>'
+    +'<div style="font-size:11px;color:#777;margin-bottom:14px">Not Quantified (no data entered) always = 0.00. The W4 contribution to the score = W4 &times; the value above for the tier computed from the Framework tab data.</div>'
+
     +'<div style="font-size:12px;font-weight:700;color:#333;margin-bottom:8px">Suggestion Thresholds (combined score 0.00–1.00)</div>'
-    +'<div style="font-size:11px;color:#777;margin-bottom:8px">Score = (W1 &times; history) + (W2 &times; area) + (W3 &times; complexity). Score ranges from 0.00 to 1.00. Rate is High if score &ge; threshold-High, M to H if &ge; threshold-MH, L to M if &ge; threshold-LM, otherwise Low.</div>'
+    +'<div style="font-size:11px;color:#777;margin-bottom:8px">Score = (W1 &times; history) + (W2 &times; area) + (W3 &times; complexity) + (W4 &times; materiality). Score ranges from 0.00 to 1.00. Rate is High if score &ge; threshold-High, M to H if &ge; threshold-MH, L to M if &ge; threshold-LM, otherwise Low.</div>'
     +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">'
     +'<div style="background:#fde8e8;border-radius:6px;padding:10px">'
     +'<label style="'+lbl+'color:#9b1a1a">High (&ge;)</label>'
@@ -32640,7 +32687,9 @@ function _sensSugCheckSum(){
   var w1=parseInt(document.getElementById('_fCfg_ssW1').value)||0;
   var w2=parseInt(document.getElementById('_fCfg_ssW2').value)||0;
   var w3=parseInt(document.getElementById('_fCfg_ssW3').value)||0;
-  var sum=w1+w2+w3;
+  var w4El=document.getElementById('_fCfg_ssW4');
+  var w4=w4El?parseInt(w4El.value)||0:0;
+  var sum=w1+w2+w3+w4;
   var warn=document.getElementById('_fCfgSsWarn');
   var sumEl=document.getElementById('_fCfgSsSum');
   if(sumEl) sumEl.textContent='Current total: '+sum+'%';
@@ -32676,8 +32725,10 @@ function _adminSaveFormulaSettings(){
   var ssW1=parseInt(document.getElementById('_fCfg_ssW1').value)||0;
   var ssW2=parseInt(document.getElementById('_fCfg_ssW2').value)||0;
   var ssW3=parseInt(document.getElementById('_fCfg_ssW3').value)||0;
+  var ssW4El=document.getElementById('_fCfg_ssW4');
+  var ssW4=ssW4El?parseInt(ssW4El.value)||0:0;
   var ssWarn=document.getElementById('_fCfgSsWarn');
-  if(ssW1+ssW2+ssW3!==100){if(ssWarn)ssWarn.style.display='block';return;}
+  if(ssW1+ssW2+ssW3+ssW4!==100){if(ssWarn)ssWarn.style.display='block';return;}
   if(ssWarn)ssWarn.style.display='none';
   var d={};
   d.wtSens=wtS/100;
@@ -32708,6 +32759,13 @@ function _adminSaveFormulaSettings(){
   d.sensSugW1=ssW1;
   d.sensSugW2=ssW2;
   d.sensSugW3=ssW3;
+  d.sensSugW4=ssW4;
+  var _ssMatSysEl=document.getElementById('_fCfg_ssMatSys');
+  var _ssMatSigEl=document.getElementById('_fCfg_ssMatSig');
+  var _ssMatIsoEl=document.getElementById('_fCfg_ssMatIso');
+  d.sensSugMatSystemic=_ssMatSysEl?parseFloat(_ssMatSysEl.value)||1.00:1.00;
+  d.sensSugMatSignificant=_ssMatSigEl?parseFloat(_ssMatSigEl.value)||0.67:0.67;
+  d.sensSugMatIsolated=_ssMatIsoEl?parseFloat(_ssMatIsoEl.value)||0.33:0.33;
   d.sensSugHigh=parseFloat(document.getElementById('_fCfg_ssHigh').value)||0.85;
   d.sensSugMtoH=parseFloat(document.getElementById('_fCfg_ssMtoH').value)||0.60;
   d.sensSugLtoM=parseFloat(document.getElementById('_fCfg_ssLtoM').value)||0.38;
