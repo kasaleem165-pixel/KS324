@@ -4073,7 +4073,22 @@ function _renderText(text, opts){
         }
         i++;
       }
-      if(rows.length>1) out+=_rowsToTable(rows);
+      if(rows.length>1){
+        // If every row's first column is a single symbol (bullet icon like \uf076, □, ●, ■)
+        // the table is a bullet list disguised as a 2-column table — render as highlight+bullets
+        var _isBulletList = rows[0].length===2 && /^[\uf076\u25a1\u25cf\u25a0\u2022\u2714\u2713\u2612\u2611]$/.test(rows[0][0].trim()) &&
+          rows.slice(1).every(function(r){ return r.length===2 && /^[\uf076\u25a1\u25cf\u25a0\u2022\u2714\u2713\u2612\u2611]$/.test((r[0]||'').trim()); });
+        if(_isBulletList){
+          var _blBullet = rows[0][0].trim();
+          var _blHdr = rows[0][1];
+          out += '<div style="font-size:inherit;line-height:1.6;color:#1a3a5c;font-weight:700;margin:6px 0 6px;padding:5px 10px;background:#e8f0fb;border-left:3px solid #1a3a5c;border-radius:2px">' + _blBullet + ' ' + _blHdr + '</div>';
+          for(var _bli=1;_bli<rows.length;_bli++){
+            out += '<div style="font-size:inherit;line-height:1.6;color:#2a3a50;margin:3px 0 3px 10px">' + _blBullet + ' ' + (rows[_bli][1]||'') + '</div>';
+          }
+        } else {
+          out+=_rowsToTable(rows);
+        }
+      }
 
     } else if(_isTsvLine(lines[i])){
       // ── TSV (tab-separated) table ────────────────────────────────────────
