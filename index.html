@@ -4000,22 +4000,29 @@ function _renderText(text, opts){
     for(var ri=0;ri<rows.length;ri++) if(rows[ri].length>maxCols) maxCols=rows[ri].length;
     if(!maxCols) return '';
     var h='<div style="overflow-x:auto;margin:6px 0 8px">';
-    // Proportional column widths based on header text length
+    // Proportional column widths based on longest word in each header
+    // (ensures no single word needs to break mid-character)
     var _hdrLens=[];
     var _hdrTotal=0;
-    for(var ci=0;ci<maxCols;ci++){var _hl=Math.max((rows[0][ci]||'').trim().length,3);_hdrLens.push(_hl);_hdrTotal+=_hl;}
+    for(var ci=0;ci<maxCols;ci++){
+      var _words=(rows[0][ci]||'').trim().split(/\s+/);
+      var _longest=3;
+      for(var wi=0;wi<_words.length;wi++) if(_words[wi].length>_longest) _longest=_words[wi].length;
+      _hdrLens.push(_longest);
+      _hdrTotal+=_longest;
+    }
     h+='<table style="border-collapse:collapse;width:100%;table-layout:fixed;font-size:'+fs+';color:'+col+';border:2px solid #1a3a5c">';
     h+='<colgroup>';
     for(var ci=0;ci<maxCols;ci++) h+='<col style="width:'+(_hdrLens[ci]/_hdrTotal*100).toFixed(1)+'%">';
     h+='</colgroup>';
     h+='<thead><tr>';
     for(var ci=0;ci<maxCols;ci++)
-      h+='<th style="background:#1a3a5c;color:#fff;padding:6px 10px;text-align:center;font-weight:700;border:1px solid #fff;white-space:normal;word-break:break-word">'+esc((rows[0][ci]||'').trim())+'</th>';
+      h+='<th style="background:#1a3a5c;color:#fff;padding:6px 10px;text-align:center;font-weight:700;border:1px solid #fff;white-space:normal;overflow-wrap:break-word">'+esc((rows[0][ci]||'').trim())+'</th>';
     h+='</tr></thead><tbody>';
     for(var ri=1;ri<rows.length;ri++){
       h+='<tr style="background:'+(ri%2===0?'#f0f4f9':'#fff')+'">';
       for(var ci2=0;ci2<maxCols;ci2++)
-        h+='<td style="padding:5px 10px;border:1px solid #1a3a5c;vertical-align:top;line-height:1.5;white-space:normal;word-break:break-word">'+esc((rows[ri][ci2]||'').trim())+'</td>';
+        h+='<td style="padding:5px 10px;border:1px solid #1a3a5c;vertical-align:top;line-height:1.5;white-space:normal;overflow-wrap:break-word">'+esc((rows[ri][ci2]||'').trim())+'</td>';
       h+='</tr>';
     }
     h+='</tbody></table></div>';
