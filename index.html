@@ -30817,7 +30817,22 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
           var _pp=allProps[_pi];
           if(_propOkStatuses.indexOf(_pp.status)>=0&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
         }
-        _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
+        // If HO has reviewed and current user is RO, also fetch the HO review JSON
+        var _curRole=(_umGetCurrentUser()||{}).role||'';
+        var _needHOFetch=rvData.hoReviewedAt&&(_isROSup(_curRole)||_curRole==='supervisor')&&reviewKey.slice(-3)!=='_ho';
+        if(_needHOFetch){
+          var _hoRvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_ho.json';
+          fetch(_hoRvUrl,{headers:_csHdrs(cfg)})
+          .then(function(hr){ return hr.ok?hr.json():null; })
+          .then(function(hoFile){
+            var hoRvData={};
+            if(hoFile&&hoFile.content){ try{ hoRvData=JSON.parse(_csB64Dec(hoFile.content.replace(/\s/g,''))); }catch(e){} }
+            _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,hoRvData);
+          })
+          .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
+        } else {
+          _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
+        }
       })
       .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,[],audSlug); });
     })
@@ -30826,7 +30841,7 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
   .catch(function(){ _supBuildReviewModal(reviewKey,rvData,[],{}); });
 }
 
-function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug){
+function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug, hoRvData){
   replyData=replyData||{};
   sessData=sessData||{};
   var _sdSens=sessData.sensitivityMap||{};
@@ -30875,6 +30890,61 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
     h+='</div>';
   }
   h+='<div style="overflow-y:auto;padding:20px;flex:1">';
+  // HO Supervisor feedback panel (shown to RO Supervisor after HO has reviewed)
+  hoRvData=hoRvData||{};
+  if(hoRvData.reviewedAt&&!_brmIsHO2){
+    var _hoDec=hoRvData.status||'';
+    var _hoCmt=hoRvData.supervisorComment||'';
+    var _hoName=hoRvData.supervisorName||'HO Supervisor';
+    var _hoDate=hoRvData.reviewedAt?_supFmtDate(hoRvData.reviewedAt):'';
+    var _hoDecLabels={'approved':'Approved ✓','changes_requested':'Changes Requested','rejected':'Rejected ✗'};
+    var _hoDecColors={'approved':'#1a6030','changes_requested':'#7a5500','rejected':'#c0392b'};
+    var _hoDecBg={'approved':'#e8f8ee','changes_requested':'#fffdf0','rejected':'#fdf0f0'};
+    var _hoBc=_hoDecColors[_hoDec]||'#1a3a5c';
+    var _hoBg=_hoDecBg[_hoDec]||'#f0f4fa';
+    h+='<div style="margin-bottom:16px;border:2px solid '+_hoBc+';border-radius:8px;overflow:hidden">';
+    h+='<div style="background:'+_hoBg+';padding:8px 14px;border-bottom:1px solid '+_hoBc+'40;display:flex;align-items:center;gap:10px">';
+    h+='<span style="font-size:12px;font-weight:800;color:'+_hoBc+'">&#128203; HO Supervisor Review</span>';
+    h+='<span style="font-size:11px;font-weight:700;color:'+_hoBc+'">— '+esc(_hoDecLabels[_hoDec]||_hoDec)+'</span>';
+    h+='<span style="font-size:10px;color:#888;margin-left:auto">'+esc(_hoName)+' &middot; '+esc(_hoDate)+'</span>';
+    h+='</div>';
+    if(_hoCmt){
+      h+='<div style="padding:8px 14px;border-bottom:1px solid #e0e8f0">';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Overall Comments</div>';
+      h+='<div style="font-size:12px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_hoCmt)+'</div>';
+      h+='</div>';
+    }
+    var _hoObsDec=hoRvData.obsDecisions||{};
+    var _hoObsCmt=hoRvData.obsDecisionComments||{};
+    var _hoObsIds=Object.keys(_hoObsDec);
+    if(_hoObsIds.length){
+      h+='<div style="padding:8px 14px">';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Per-Observation Decisions</div>';
+      var _hoDecMap={approved:{lbl:'OK',col:'#1a6030',bg:'#e8f8ee'},suggest:{lbl:'Suggest',col:'#7a5500',bg:'#fffdf0'},reject:{lbl:'Reject',col:'#c0392b',bg:'#fdf0f0'}};
+      // Build label map for obs numbers
+      var _hoLabelMap={};
+      var _rptLbls={}; try{_rptLbls=getObsReportLabels();}catch(e){}
+      for(var _hli=0;_hli<obsList.length;_hli++){ _hoLabelMap[obsList[_hli].id]=_rptLbls[obsList[_hli].id]||''; }
+      for(var _hoi=0;_hoi<_hoObsIds.length;_hoi++){
+        var _hoid=_hoObsIds[_hoi];
+        var _hoD=_hoObsDec[_hoid]||'';
+        var _hoC=_hoObsCmt[_hoid]||'';
+        var _hoDStyle=_hoDecMap[_hoD]||{lbl:_hoD,col:'#555',bg:'#f0f0f0'};
+        var _hoObTitle=''; for(var _hotj=0;_hotj<obsList.length;_hotj++){if(obsList[_hotj].id===_hoid){_hoObTitle=obsList[_hotj].title;break;}}
+        var _hoLbl=_hoLabelMap[_hoid]||_hoid;
+        h+='<div style="margin-bottom:6px;padding:5px 8px;border:1px solid '+_hoDStyle.col+'44;border-radius:5px;background:'+_hoDStyle.bg+'">';
+        h+='<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">';
+        h+='<span style="font-size:10px;font-weight:800;color:'+_hoDStyle.col+';background:'+_hoDStyle.bg+';border:1px solid '+_hoDStyle.col+';border-radius:3px;padding:1px 6px">'+esc(_hoDStyle.lbl)+'</span>';
+        if(_hoLbl) h+='<strong style="font-size:11px;color:#1a3a5c">Obs. '+esc(_hoLbl)+'</strong>';
+        if(_hoObTitle) h+='<span style="font-size:11px;color:#555">&mdash; '+esc(_hoObTitle)+'</span>';
+        h+='</div>';
+        if(_hoC) h+='<div style="font-size:11px;color:#2a3a50;margin-top:3px;white-space:pre-wrap;line-height:1.5">'+esc(_hoC)+'</div>';
+        h+='</div>';
+      }
+      h+='</div>';
+    }
+    h+='</div>';
+  }
   // Proposed amendments panel (Phase 2)
   var _ocUserObj=_ocCurrentUser();
   h+=_ocRenderProposalsPanelHtml(ocProposals||[],_ocUserObj.role||'',ocAudSlug||'');
