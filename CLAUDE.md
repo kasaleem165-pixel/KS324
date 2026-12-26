@@ -369,6 +369,23 @@ When telling Kamran "sanity check done", explicitly state:
 - Which in-memory maps were confirmed unaffected
 - Result of syntax validation
 
+### Step 8A — Guard conditions must not rely on fields that get overwritten (added Dec 2026)
+
+**The lesson**: A guard condition that checks a field on a cloud-stored JSON record is only reliable if that field is guaranteed to survive every write to that file. Before shipping any feature whose UI trigger depends on a field being present in a cloud file, ask:
+
+> **Can any other function overwrite this file without preserving that field?**
+
+If yes, do NOT use that field as the trigger. Use a more robust signal — such as checking whether a sibling file exists, or whether the field is written to a SEPARATE file that nothing else touches.
+
+**The concrete failure (Dec 2026 — HO panel)**:
+- `hoReviewedAt` was stamped into `{reviewKey}.json` when HO submitted
+- `_needHOFetch` checked `rvData.hoReviewedAt` to decide whether to fetch `{reviewKey}_ho.json`
+- `_doSubmit` (called when RO submits their own review) overwrote `{reviewKey}.json` without preserving `hoReviewedAt`
+- Result: HO panel never appeared for RO after their first submit, even though `{reviewKey}_ho.json` was present on GitHub
+- Fix: removed the `hoReviewedAt` check entirely — now always attempts to fetch `{reviewKey}_ho.json` for RO; panel renders if file exists, skipped silently if not
+
+**Rule**: When a sanity check identifies "field X is cleared when function Y runs", that is a bug in the guard condition — not acceptable behaviour. Fix the guard before shipping.
+
 ### Step 8 — File-generating features: mandatory round-trip test
 
 This step was added after the Save Draft bug (Nov 2026) where only the first save was tested. The second save — what real auditees actually do — was never checked, causing duplicate `bhs-resp-data` scripts and lost responses.
