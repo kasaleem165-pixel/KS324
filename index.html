@@ -770,6 +770,13 @@ function _pwGrantAccess(userObj){
     // Check review notifications for auditors (runs after session resume dialog settles)
     if(!isSupervisorOrAdmin&&userObj.role!=='viewer'){
       setTimeout(function(){ _csCheckNotifications(_csGetCfg()); }, 5000);
+      // Periodic silent poll every 3 minutes — auditor sees banner automatically when
+      // supervisor submits without needing to click Check Alerts
+      setInterval(function(){
+        var _suGPoll={}; try{ _suGPoll=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
+        if(!_suGPoll.name&&!_suGPoll.username) return; // no longer logged in
+        _csCheckNotificationsQuiet(_csGetCfg());
+      }, 3*60*1000);
     }
     // Auto-launch supervisor dashboard for supervisor roles
     if(_isROSup(userObj.role)||userObj.role==='ho_supervisor'||userObj.role==='supervisor'){
@@ -19269,7 +19276,11 @@ function _csDoSubmitReviewRequest(role, cfg, roleLabel, year, brFolder, reviewKe
     // Step 2: create/update review request record
     var region='';
     try{ var fd=sess.formData||{}; region=fd.brregion||fd.region||''; }catch(e){}
-    var reviewData={reviewKey:reviewKey,branchDisplay:brFolder.replace(/_/g,' '),status:'pending',submittedBy:cfg.auditor,submittedAt:new Date().toISOString(),sessionPath:path,region:region,note:'',roSupNotifSlug:_csAuditorSlug(cfg)};
+    // Use named-user name (not Cloud Settings name) so notification slug matches what
+    // _csCheckNotifications reads (_suG.name takes priority over cfg.auditor there too).
+    var _suG2={}; try{ _suG2=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
+    var _audNotifName=_suG2.name||cfg.auditor||'';
+    var reviewData={reviewKey:reviewKey,branchDisplay:brFolder.replace(/_/g,' '),status:'pending',submittedBy:_audNotifName,submittedAt:new Date().toISOString(),sessionPath:path,region:region,note:'',roSupNotifSlug:_csAuditorSlug({auditor:_audNotifName})};
     return fetch(reviewUrl,{headers:hdrs})
     .then(function(r2){ return r2.ok?r2.json():{sha:null}; })
     .then(function(ex2){
@@ -35976,6 +35987,34 @@ function _csWriteNotification(cfg, targetSlug, sess){
     return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
   })
   .catch(function(){}); // silent fail — notifications are best-effort
+}
+
+// Silent version: shows banner only when there ARE notifications; no toast on empty.
+// Used for periodic background polling so auditors don't see "No new notifications" every 3 min.
+function _csCheckNotificationsQuiet(cfg){
+  var _suG={};
+  try{ _suG=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
+  if(!_suG.name&&!_suG.username) return;
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  var _notifName=_suG.name||cfg.auditor||'';
+  if(!_notifName) return;
+  var mySlug=_csAuditorSlug({auditor:_notifName});
+  var path=_csNotifPath(mySlug);
+  var url=_csRepoBase(cfg)+'/contents/'+path;
+  var hdrs=_csHdrs(cfg);
+  fetch(url,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(file){
+    if(!file||!file.content) return;
+    var raw=file.content.replace(/\s/g,'');
+    var arr; try{ arr=JSON.parse(_csB64Dec(raw)); }catch(e){ return; }
+    if(!Array.isArray(arr)||!arr.length) return; // silent — no toast
+    _csShowNotifBanner(arr, function(){
+      var body={message:'[BRAINS] clear notifications for '+mySlug,content:_csB64Enc('[]'),sha:file.sha};
+      fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
+    });
+  })
+  .catch(function(){});
 }
 
 function _csCheckNotifications(cfg){
