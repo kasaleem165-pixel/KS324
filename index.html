@@ -771,8 +771,10 @@ function _pwGrantAccess(userObj){
     if(!isSupervisorOrAdmin&&userObj.role!=='viewer'){
       setTimeout(function(){ _csCheckNotifications(_csGetCfg()); }, 5000);
       // Periodic silent poll every 3 minutes — auditor sees banner automatically when
-      // supervisor submits without needing to click Check Alerts
-      setInterval(function(){
+      // supervisor submits without needing to click Check Alerts.
+      // Clear any previous handle so re-login doesn't stack multiple intervals.
+      if(_csNotifPollHandle){ clearInterval(_csNotifPollHandle); _csNotifPollHandle=null; }
+      _csNotifPollHandle=setInterval(function(){
         var _suGPoll={}; try{ _suGPoll=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
         if(!_suGPoll.name&&!_suGPoll.username) return; // no longer logged in
         _csCheckNotificationsQuiet(_csGetCfg());
@@ -1235,6 +1237,8 @@ function brainsLogout(){
   // Clear presence token so this computer's slot is freed; stop background poll
   try{ _presStopPolling(); }catch(e){}
   try{ _presenceClear(); }catch(e){}
+  // Stop notification poll interval
+  if(_csNotifPollHandle){ clearInterval(_csNotifPollHandle); _csNotifPollHandle=null; }
   // Clear session flags — no page reload so report data stays in memory
   try{
     sessionStorage.removeItem('sa_auth_2026');
@@ -2178,6 +2182,7 @@ var _BRANCH_DB_KEY = '_BRAINS_BRANCH_DB';
 // DEV uses a separate sessions folder so DEV and LIVE cloud data never mix
 var _SESSIONS_ROOT = 'sessions-dev';
 var _SYS_ROOT = 'sessions'; // shared system files (users.json, branches.json) — always sessions/ in both DEV and LIVE
+var _csNotifPollHandle = null; // setInterval handle for auditor notification poll — cleared on logout
 var _BRANCH_CLOUD_PATH = _SYS_ROOT+'/_system/branches.json';
 
 function _branchDbGet(){
