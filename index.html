@@ -19722,6 +19722,9 @@ function _supShowReviewCommentPanel(rv, role, sha){
   // Full review trail — all previous rounds with supervisor comments and auditor replies
   h+=_supBuildReviewTrailHtml(rv);
 
+  // HO comments placeholder — populated asynchronously after DOM insertion
+  h+='<div id="_hoCommentSectionPnl"></div>';
+
   h+='</div>';
 
   // Footer — reply button + done
@@ -19739,6 +19742,52 @@ function _supShowReviewCommentPanel(rv, role, sha){
   // Store rv in global so _supSendAuditorReply can access it safely (avoids JSON-in-HTML quoting bugs)
   window._supCurrentReviewData = rv;
   _supAcknowledgeReview(rv, sha);
+
+  // Async: load HO supervisor comments and render below RO section
+  (function(){
+    var cfg3=_csGetCfg();
+    if(!cfg3.token||!cfg3.owner||!cfg3.repo) return;
+    var hoUrl=_csRepoBase(cfg3)+'/contents/'+_SUP_REVIEW_PATH+rv.reviewKey+'_ho.json';
+    fetch(hoUrl,{headers:_csHdrs(cfg3)})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(hf){
+      if(!hf||!hf.content) return;
+      var hv; try{ hv=JSON.parse(_csB64Dec(hf.content.replace(/\s/g,''))); }catch(e){ return; }
+      var hoSlot=document.getElementById('_hoCommentSectionPnl');
+      if(!hoSlot) return;
+      var hoCmts=hv.obsDecisionComments||hv.obsComments||{};
+      var hoKeys=Object.keys(hoCmts);
+      var hoOverall=hv.supervisorComment||'';
+      if(!hoKeys.length&&!hoOverall) return; // HO left no written comments — nothing to show
+      var hoDecMap={'approved':['&#10003; Approved','#1a6030'],'changes_requested':['&#9998; Changes Requested','#7a5500'],'rejected':['&#10007; Rejected','#c0392b']};
+      var hoDec=hoDecMap[hv.status]||['Reviewed','#555'];
+      var hh='<div style="margin-top:16px;border-top:2px solid #6a3a8c;padding-top:12px">';
+      hh+='<div style="display:flex;align-items:center;gap:7px;margin-bottom:8px">';
+      hh+='<span style="font-size:16px">&#127963;</span>';
+      hh+='<div style="font-size:11px;font-weight:800;color:#6a3a8c;text-transform:uppercase;letter-spacing:.5px">HO Supervisor Comments</div>';
+      hh+='<span style="background:#6a3a8c;color:#fff;font-size:10px;font-weight:700;padding:2px 10px;border-radius:8px">'+hoDec[0]+'</span>';
+      hh+='</div>';
+      hh+='<div style="font-size:11px;color:#888;margin-bottom:10px">By <strong style="color:#6a3a8c">'+esc(hv.supervisorName||'HO Supervisor')+'</strong> &nbsp;·&nbsp; '+_supFmtDate(hv.reviewedAt||'')+'</div>';
+      if(hoOverall){
+        hh+='<div style="background:#f9f4ff;border-left:3px solid #6a3a8c;border-radius:4px;padding:9px 12px;font-size:12px;color:#3a1a5c;line-height:1.6;white-space:pre-wrap;margin-bottom:10px">';
+        hh+='<div style="font-size:9.5px;font-weight:700;color:#6a3a8c;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px">Overall Comment</div>';
+        hh+=esc(hoOverall)+'</div>';
+      }
+      hoKeys.forEach(function(id){
+        var dbTitle=id;
+        if(DB&&DB.observations){ for(var _i=0;_i<DB.observations.length;_i++){ if(DB.observations[_i].id===id){ dbTitle=DB.observations[_i].title||id; break; } } }
+        if(dbTitle===id&&DB&&DB.customs){ for(var _ci=0;_ci<DB.customs.length;_ci++){ if(DB.customs[_ci].id===id){ dbTitle=DB.customs[_ci].title||id; break; } } }
+        hh+='<div style="border:1px solid #c9a8e0;border-radius:6px;margin-bottom:8px;overflow:hidden">';
+        hh+='<div style="background:#f9f4ff;padding:6px 10px;border-bottom:1px solid #c9a8e0">';
+        hh+='<span style="font-size:11px;font-weight:700;color:#6a3a8c">'+esc(dbTitle)+'</span>';
+        hh+='</div>';
+        hh+='<div style="padding:7px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;background:#fdfaff"><span style="font-size:9.5px;font-weight:700;color:#6a3a8c;display:block;margin-bottom:2px">HO SUPERVISOR COMMENT</span>'+esc(hoCmts[id])+'</div>';
+        hh+='</div>';
+      });
+      hh+='</div>';
+      hoSlot.innerHTML=hh;
+    }).catch(function(){});
+  })();
 
   // Async: pre-load any previously submitted replies so textareas are pre-filled
   (function(){
