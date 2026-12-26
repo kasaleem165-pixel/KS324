@@ -30892,6 +30892,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   h+='<div style="overflow-y:auto;padding:20px;flex:1">';
   // HO Supervisor feedback panel (shown to RO Supervisor after HO has reviewed)
   hoRvData=hoRvData||{};
+  window._supCurrentHoRvData=hoRvData;
   if(hoRvData.reviewedAt&&!_brmIsHO2){
     var _hoDec=hoRvData.status||'';
     var _hoCmt=hoRvData.supervisorComment||'';
@@ -30943,6 +30944,25 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       }
       h+='</div>';
     }
+    // Action buttons: Accept & Forward / Respond to HO
+    h+='<div style="padding:8px 14px;border-top:1px solid '+_hoBc+'30;display:flex;gap:8px;flex-wrap:wrap;align-items:center">';
+    h+='<button type="button" onclick="_supAcceptHOPanel()" style="padding:5px 14px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10003; Accept &amp; Forward to Auditor</button>';
+    h+='<button type="button" onclick="_supDisagreeHOPanel()" style="padding:5px 14px;background:#7a5500;color:#fff;border:none;border-radius:4px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#8617; Respond to HO (Disagree)</button>';
+    h+='</div>';
+    h+='<div id="_supHOActionPanel" style="display:none;border-top:1px solid #e0e8f0;padding:10px 14px;background:#fafcff"></div>';
+    h+='</div>';
+  }
+  // RO response panel (shown to HO Supervisor when RO has responded back)
+  if(_brmIsHO2&&rvData.roResponse){
+    var _roResp=rvData.roResponse;
+    h+='<div style="margin-bottom:16px;border:2px solid #7a5500;border-radius:8px;overflow:hidden">';
+    h+='<div style="background:#fffdf0;padding:8px 14px;border-bottom:1px solid #f0c06040;display:flex;align-items:center;gap:10px">';
+    h+='<span style="font-size:12px;font-weight:800;color:#7a5500">&#8617; RO Supervisor Response to Your Review</span>';
+    h+='<span style="font-size:10px;color:#888;margin-left:auto">'+esc(_roResp.roName||'RO Supervisor')+' &middot; '+esc(_supFmtDate(_roResp.respondedAt||''))+'</span>';
+    h+='</div>';
+    h+='<div style="padding:10px 14px">';
+    h+='<div style="font-size:12px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_roResp.text||'')+'</div>';
+    h+='</div>';
     h+='</div>';
   }
   // Proposed amendments panel (Phase 2)
@@ -31794,6 +31814,129 @@ function _supSendAuditorReply(){
 function _supSubmitReviewFromModal(){
   var a=window._supReviewArgs||{};
   _supSubmitReview(a.reviewKey,a.obsIds,a.sessionPath,a.submittedBy,a.submittedAt);
+}
+
+// --- HO Accept & Forward to Auditor ---
+function _supAcceptHOPanel(){
+  var panel=document.getElementById('_supHOActionPanel');
+  if(!panel) return;
+  panel.style.display='block';
+  panel.innerHTML='<div style="font-size:11px;font-weight:700;color:#1a6030;margin-bottom:6px">&#10003; Accept HO Comments — Forward to Auditor</div>'
+    +'<div style="font-size:11px;color:#555;margin-bottom:6px">HO Supervisor\'s comments will be forwarded to the auditor. Add your own note (optional):</div>'
+    +'<textarea id="_supHOForwardNote" rows="2" placeholder="Your additional note to the auditor (optional)..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #c8d8ec;border-radius:4px;font-size:12px;font-family:Inter,sans-serif;resize:vertical;margin-bottom:8px"></textarea>'
+    +'<div style="display:flex;gap:8px">'
+    +'<button type="button" onclick="_supDoAcceptHO()" style="padding:5px 14px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Confirm &amp; Submit to Auditor</button>'
+    +'<button type="button" onclick="document.getElementById(\'_supHOActionPanel\').style.display=\'none\'" style="padding:5px 14px;background:#f0f0f0;color:#555;border:1px solid #ddd;border-radius:4px;font-size:11.5px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>'
+    +'</div>';
+}
+
+function _supDoAcceptHO(){
+  var hoRv=window._supCurrentHoRvData||{};
+  var roNote=(document.getElementById('_supHOForwardNote')||{}).value||'';
+  var hoCmt=hoRv.supervisorComment||'';
+  var hoName=hoRv.supervisorName||'HO Supervisor';
+  // Build merged overall comment
+  var merged='';
+  if(roNote.trim()) merged+=roNote.trim()+'\n\n';
+  if(hoCmt.trim()) merged+='--- '+hoName+' Comments ---\n'+hoCmt.trim();
+  if(!merged.trim()) merged='HO Supervisor has reviewed and requested changes. Please see per-observation notes below.';
+  // Store HO feedback for _supSubmitReview to include in saved JSON
+  window._supHOFeedbackToForward=hoRv;
+  // Apply decision + pre-fill overall comment
+  _supSelectDecision('changes_requested');
+  var cmtEl=document.getElementById('_supReviewComment');
+  if(cmtEl) cmtEl.value=merged;
+  // Close action panel
+  var panel=document.getElementById('_supHOActionPanel');
+  if(panel) panel.style.display='none';
+  // Scroll to submit button and highlight it briefly
+  var submitBtn=document.getElementById('_supSubmitBtn');
+  if(submitBtn){
+    submitBtn.scrollIntoView({behavior:'smooth',block:'center'});
+    submitBtn.style.outline='3px solid #27ae60';
+    setTimeout(function(){ if(submitBtn) submitBtn.style.outline=''; },2500);
+  }
+  toast('Form pre-filled with HO comments. Review below, then click Submit to Auditor.');
+}
+
+// --- HO Disagree: RO responds back to HO ---
+function _supDisagreeHOPanel(){
+  var panel=document.getElementById('_supHOActionPanel');
+  if(!panel) return;
+  panel.style.display='block';
+  panel.innerHTML='<div style="font-size:11px;font-weight:700;color:#7a5500;margin-bottom:6px">&#8617; Respond to HO Supervisor (Disagree)</div>'
+    +'<div style="font-size:11px;color:#555;margin-bottom:6px">Your response will be sent directly to the HO Supervisor. The auditor will <strong>not</strong> be notified.</div>'
+    +'<textarea id="_supHODisagreeText" rows="3" placeholder="Explain your disagreement or counter-view..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #f0c060;border-radius:4px;font-size:12px;font-family:Inter,sans-serif;resize:vertical;margin-bottom:8px"></textarea>'
+    +'<div style="display:flex;gap:8px">'
+    +'<button type="button" onclick="_supSendHODisagree()" style="padding:5px 14px;background:#7a5500;color:#fff;border:none;border-radius:4px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Send Response to HO</button>'
+    +'<button type="button" onclick="document.getElementById(\'_supHOActionPanel\').style.display=\'none\'" style="padding:5px 14px;background:#f0f0f0;color:#555;border:1px solid #ddd;border-radius:4px;font-size:11.5px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>'
+    +'</div>';
+}
+
+function _supSendHODisagree(){
+  var hoRv=window._supCurrentHoRvData||{};
+  var responseText=(document.getElementById('_supHODisagreeText')||{}).value||'';
+  if(!responseText.trim()){ toast('Please enter your response before sending.'); return; }
+  var userObj=_umGetCurrentUser()||{};
+  var cfg=_csGetCfg();
+  var reviewKey=(window._supReviewArgs||{}).reviewKey||'';
+  if(!reviewKey){ toast('Review key not found. Please close and reopen the review.'); return; }
+  var hoPath=_SUP_REVIEW_PATH+reviewKey+'_ho.json';
+  var hoUrl=_csRepoBase(cfg)+'/contents/'+hoPath;
+  var hdrs=_csHdrs(cfg);
+  toast('Sending response to HO Supervisor...');
+  fetch(hoUrl,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():{content:null,sha:null}; })
+  .then(function(hoFile){
+    var hoData={}; var sha=null;
+    if(hoFile&&hoFile.content){ try{ hoData=JSON.parse(_csB64Dec(hoFile.content.replace(/\s/g,''))); }catch(e){} sha=hoFile.sha; }
+    hoData.roResponse={
+      text:responseText.trim(),
+      roName:userObj.name||userObj.username||'RO Supervisor',
+      respondedAt:new Date().toISOString()
+    };
+    var body={message:'[BRAINS] RO response to HO review: '+reviewKey,content:_csB64Enc(JSON.stringify(hoData,null,2))};
+    if(sha) body.sha=sha;
+    return fetch(hoUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(body)})
+    .then(function(r){ return {r:r,hoData:hoData}; });
+  })
+  .then(function(obj){
+    if(!obj||!(obj.r.status===200||obj.r.status===201)){ toast('Could not save response. Try again.'); return; }
+    // Notify HO Supervisor using their stored supervisorNotifSlug
+    var hoSlug=hoRv.supervisorNotifSlug||'';
+    if(!hoSlug){
+      var hoNm=hoRv.supervisorName||'';
+      hoSlug=hoNm?hoNm.replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase():'';
+    }
+    if(hoSlug){
+      var brDisp=(obj.hoData.branchDisplay||reviewKey).replace(/_/g,' ');
+      var notifEntry={
+        from:_csAuditorSlug(cfg),
+        fromName:userObj.name||userObj.username||'RO Supervisor',
+        at:new Date().toISOString(),
+        branch:brDisp,
+        reviewKey:reviewKey+'_ho',
+        type:'ro_response_to_ho',
+        msg:'<strong>'+(userObj.name||'RO Supervisor')+'</strong> has responded to your review for <strong>'+brDisp+'</strong> — please re-read their response.'
+      };
+      var notifUrl=_csRepoBase(cfg)+'/contents/_notifications/'+hoSlug+'.json';
+      fetch(notifUrl,{headers:hdrs})
+      .then(function(r2){ return r2.ok?r2.json():{content:'W10=',sha:null}; })
+      .then(function(ex){
+        var arr; try{ arr=JSON.parse(_csB64Dec((ex.content||'W10=').replace(/\s/g,''))); }catch(e){ arr=[]; }
+        if(!Array.isArray(arr)) arr=[];
+        arr=arr.filter(function(e){ return !(e.reviewKey===notifEntry.reviewKey&&e.type===notifEntry.type); });
+        arr.push(notifEntry);
+        var nb={message:'[BRAINS] RO response notification for '+hoSlug,content:_csB64Enc(JSON.stringify(arr,null,2))};
+        if(ex&&ex.sha) nb.sha=ex.sha;
+        return fetch(notifUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(nb)});
+      }).catch(function(){});
+    }
+    var panel=document.getElementById('_supHOActionPanel');
+    if(panel) panel.innerHTML='<div style="color:#1a6030;font-size:12px;font-weight:700">&#10003; Response sent to HO Supervisor successfully. The auditor has not been notified.</div>';
+    toast('Response sent to HO Supervisor ✓');
+  })
+  .catch(function(e){ toast('Error sending response. Please try again.'); });
 }
 
 function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origSubmittedAt){
