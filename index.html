@@ -31050,11 +31050,11 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       h+='<div style="padding:8px 14px">';
       h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Per-Observation Decisions</div>';
       var _hoDecMap={approved:{lbl:'OK',col:'#1a6030',bg:'#e8f8ee'},suggest:{lbl:'Suggest',col:'#7a5500',bg:'#fffdf0'},reject:{lbl:'Reject',col:'#c0392b',bg:'#fdf0f0'}};
-      // Build label map for obs numbers
+      // Build label map for obs numbers — always from sessData in supervisor context
       var _hoLabelMap={};
-      var _rptLbls={}; try{_rptLbls=getObsReportLabels();}catch(e){}
-      // In supervisor context, globals (obsOrder/selIds) may be empty → rebuild from sessData
-      if(!Object.keys(_rptLbls).length&&sessData&&sessData.obsOrder){
+      var _rptLbls={};
+      if(sessData&&sessData.obsOrder){
+        // Primary: build from the fetched auditor session (sessData) so labels always match the report
         var _so2=sessData.obsOrder; var _si2=sessData.selIds||{}; var _p2=0;
         ['repeated','new'].forEach(function(sec){
           var _ids2=_so2[sec]||[]; var _hs2=false;
@@ -31068,6 +31068,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
             _rptLbls[_ids2[_j2]]=_p2+'.'+_n2;
           }
         });
+      } else {
+        try{_rptLbls=getObsReportLabels();}catch(e){}
       }
       for(var _hli=0;_hli<obsList.length;_hli++){ _hoLabelMap[obsList[_hli].id]=_rptLbls[obsList[_hli].id]||''; }
       for(var _hoi=0;_hoi<_hoObsIds.length;_hoi++){
@@ -31083,7 +31085,13 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         if(_hoLbl) h+='<strong style="font-size:11px;color:#1a3a5c">Obs. '+esc(_hoLbl)+'</strong>';
         if(_hoObTitle) h+='<span style="font-size:11px;color:#555">&mdash; '+esc(_hoObTitle)+'</span>';
         h+='</div>';
-        if(_hoC) h+='<div style="font-size:11px;color:#2a3a50;margin-top:3px;white-space:pre-wrap;line-height:1.5">'+esc(_hoC)+'</div>';
+        if(_hoC){
+          var _hcId='_hoSum_'+_hoid.replace(/[^a-z0-9]/gi,'_');
+          h+='<div style="margin-top:4px">';
+          h+='<span onclick="var p=document.getElementById(\''+_hcId+'\');var a=document.getElementById(\''+_hcId+'_a\');if(p.style.display===\'none\'){p.style.display=\'block\';a.innerHTML=\'&#9650;\'}else{p.style.display=\'none\';a.innerHTML=\'&#9660;\'}" style="display:inline-flex;align-items:center;gap:5px;font-size:8px;font-weight:800;padding:2px 7px;border-radius:8px;background:#6a3a8c;color:#fff;cursor:pointer;user-select:none">&#127963; HO Comment <span id="'+_hcId+'_a">&#9660;</span></span>';
+          h+='<div id="'+_hcId+'" style="display:none;margin-top:3px;padding:4px 8px;background:#fdfaff;border-left:3px solid #6a3a8c;border-radius:3px;font-size:11px;color:#3a1a5c;white-space:pre-wrap;line-height:1.5">'+esc(_hoC)+'</div>';
+          h+='</div>';
+        }
         h+='</div>';
       }
       h+='</div>';
