@@ -30239,7 +30239,8 @@ function _supRenderProgress(sessions,reviews){
       var brSessions=byYear[yr][brRaw];
       var brDisplay=brRaw.replace(/_/g,' ');
       var rv=reviews[yr+'_'+brRaw]||{};
-      var statusHtml=rv.hoReviewedAt?_supHoReviewedBadge(rv.hoDecision||''):_supStatusBadge(rv.status||'');
+      // Auditor replied takes priority over HO badge — it's the most recent event
+      var statusHtml=(rv.status==='auditor_replied')?_supStatusBadge('auditor_replied'):(rv.hoReviewedAt?_supHoReviewedBadge(rv.hoDecision||''):_supStatusBadge(rv.status||''));
       var lastSave=''; var latestTs=0;
       brSessions.forEach(function(s){
         var t=s._savedAt?new Date(s._savedAt).getTime():0;
@@ -31971,15 +31972,17 @@ function _supSendAuditorReply(){
       var notifPath='_notifications/'+supSlug+'.json';
       var notifUrl=_csRepoBase(cfg)+'/contents/'+notifPath;
       var brDisp=rv.branchDisplay||(rv.reviewKey||'').replace(/_/g,' ');
+      var _suGR={}; try{ _suGR=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
+      var _replyFromName=_suGR.name||cfg.auditor||'Auditor';
       var entry={
-        from:_csAuditorSlug(cfg),
-        fromName:cfg.auditor,
+        from:_csAuditorSlug({auditor:_replyFromName}),
+        fromName:_replyFromName,
         at:new Date().toISOString(),
         branch:brDisp,
         reviewKey:rv.reviewKey,
         replyKey:replyKey,
         type:'auditor_reply',
-        msg:'<strong>'+cfg.auditor+'</strong> has replied to your review comments for "'+brDisp+'".'
+        msg:'<strong>'+_replyFromName+'</strong> (Auditor) has replied to your review comments for "'+brDisp+'".'
       };
       fetch(notifUrl,{headers:hdrs})
       .then(function(r2){ return r2.ok?r2.json():{content:'W10=',sha:null}; })
