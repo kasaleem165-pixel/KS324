@@ -31840,12 +31840,33 @@ function _supDoAcceptHO(){
   if(roNote.trim()) merged+=roNote.trim()+'\n\n';
   if(hoCmt.trim()) merged+='--- '+hoName+' Comments ---\n'+hoCmt.trim();
   if(!merged.trim()) merged='HO Supervisor has reviewed and requested changes. Please see per-observation notes below.';
-  // Store HO feedback for _supSubmitReview to include in saved JSON
-  window._supHOFeedbackToForward=hoRv;
   // Apply decision + pre-fill overall comment
   _supSelectDecision('changes_requested');
   var cmtEl=document.getElementById('_supReviewComment');
   if(cmtEl) cmtEl.value=merged;
+  // Pre-fill per-obs HO decisions and comments into the modal rows so they reach the auditor
+  var hoObsDec=hoRv.obsDecisions||{};
+  var hoObsCmt=hoRv.obsDecisionComments||{};
+  var _hoDecIds=Object.keys(hoObsDec);
+  for(var _hdi=0;_hdi<_hoDecIds.length;_hdi++){
+    var _hObsId=_hoDecIds[_hdi];
+    var _hDec=hoObsDec[_hObsId]||'';
+    var _hCmt=hoObsCmt[_hObsId]||'';
+    var _hSafe=_hObsId.replace(/[^a-zA-Z0-9]/g,'_');
+    // Set decision (only if not already set by RO — do not overwrite RO's own decision)
+    var _curDec=(window._supObsDecisions||{})[_hObsId]||'';
+    if(!_curDec&&_hDec) _supSetObsDec(_hSafe,_hDec,_hObsId);
+    // Pre-fill comment textarea (only if empty)
+    if(_hCmt){
+      var _cmtTa=document.getElementById('_sobDecCmt_'+_hSafe);
+      if(_cmtTa&&!_cmtTa.value.trim()){
+        _cmtTa.value='['+hoName+'] '+_hCmt;
+        // Ensure the comment row is visible
+        var _cmtRow=document.getElementById('_sobDecCmtRow_'+_hSafe);
+        if(_cmtRow) _cmtRow.style.display='block';
+      }
+    }
+  }
   // Close action panel
   var panel=document.getElementById('_supHOActionPanel');
   if(panel) panel.style.display='none';
@@ -31856,7 +31877,7 @@ function _supDoAcceptHO(){
     submitBtn.style.outline='3px solid #27ae60';
     setTimeout(function(){ if(submitBtn) submitBtn.style.outline=''; },2500);
   }
-  toast('Form pre-filled with HO comments. Review below, then click Submit to Auditor.');
+  toast('Form pre-filled with HO comments. Review per-obs rows below, then click Submit to Auditor.');
 }
 
 // --- HO Disagree: RO responds back to HO ---
