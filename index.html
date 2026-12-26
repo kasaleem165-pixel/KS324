@@ -32220,6 +32220,7 @@ function _supWriteReviewNotif(reviewData, amended){
     if(existing&&existing.sha) body.sha=existing.sha;
     return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
   })
+  .then(function(r){ if(r&&(r.status===200||r.status===201)) toast('&#128276; Auditor notified via cloud ('+audSlug+')'); })
   .catch(function(){});
 }
 
@@ -35814,7 +35815,7 @@ function _csCheckNotifications(cfg){
     var raw=file.content.replace(/\s/g,'');
     var arr;
     try{ arr=JSON.parse(_csB64Dec(raw)); }catch(e){ return; }
-    if(!Array.isArray(arr)||!arr.length) return;
+    if(!Array.isArray(arr)||!arr.length){ toast('No new notifications.'); return; }
     _csShowNotifBanner(arr, function(){
       var body={message:'[BRAINS] clear notifications for '+mySlug,content:_csB64Enc('[]'),sha:file.sha};
       fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
