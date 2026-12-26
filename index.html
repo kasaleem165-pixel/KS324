@@ -31053,6 +31053,22 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       // Build label map for obs numbers
       var _hoLabelMap={};
       var _rptLbls={}; try{_rptLbls=getObsReportLabels();}catch(e){}
+      // In supervisor context, globals (obsOrder/selIds) may be empty → rebuild from sessData
+      if(!Object.keys(_rptLbls).length&&sessData&&sessData.obsOrder){
+        var _so2=sessData.obsOrder; var _si2=sessData.selIds||{}; var _p2=0;
+        ['repeated','new'].forEach(function(sec){
+          var _ids2=_so2[sec]||[]; var _hs2=false;
+          for(var _ci4=0;_ci4<_ids2.length;_ci4++){ if(_si2[_ids2[_ci4]]){ _hs2=true; break; } }
+          if(!_hs2) return;
+          _p2++;
+          var _n2=0;
+          for(var _j2=0;_j2<_ids2.length;_j2++){
+            if(!_si2[_ids2[_j2]]) continue;
+            _n2++;
+            _rptLbls[_ids2[_j2]]=_p2+'.'+_n2;
+          }
+        });
+      }
       for(var _hli=0;_hli<obsList.length;_hli++){ _hoLabelMap[obsList[_hli].id]=_rptLbls[obsList[_hli].id]||''; }
       for(var _hoi=0;_hoi<_hoObsIds.length;_hoi++){
         var _hoid=_hoObsIds[_hoi];
@@ -31260,12 +31276,13 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         sh+='</div>';
         // Inline communication trail (shown/hidden by badge click)
         if(_trailHtml) sh+=_trailHtml;
-        // HO comment reference strip (read-only, shown when HO left a comment for this obs)
+        // HO comment reference — collapsible purple badge (shown when HO left a comment for this obs)
         var _hoRefCmt=(hoRvData.obsDecisionComments||hoRvData.obsComments||{})[od.id]||'';
+        var _hoRefId='_hoRef_'+od.safeId;
         if(_hoRefCmt){
-          sh+='<div style="margin:0 0 4px 0;padding:4px 10px;background:#fdfaff;border-left:3px solid #6a3a8c;border-radius:3px">';
-          sh+='<span style="font-size:8.5px;font-weight:800;color:#6a3a8c;text-transform:uppercase;letter-spacing:.4px">HO Supervisor Comment: </span>';
-          sh+='<span style="font-size:11px;color:#3a1a5c;white-space:pre-wrap">'+esc(_hoRefCmt)+'</span>';
+          sh+='<div style="margin:0 0 4px 0">';
+          sh+='<span id="'+_hoRefId+'_badge" onclick="var p=document.getElementById(\''+_hoRefId+'\');var a=document.getElementById(\''+_hoRefId+'_arr\');if(p.style.display===\'none\'){p.style.display=\'block\';a.innerHTML=\'&#9650;\'}else{p.style.display=\'none\';a.innerHTML=\'&#9660;\'}" style="display:inline-flex;align-items:center;gap:5px;font-size:8.5px;font-weight:800;padding:2px 8px;border-radius:8px;background:#6a3a8c;color:#fff;cursor:pointer;user-select:none">&#127963; HO Supervisor Comment <span id="'+_hoRefId+'_arr">&#9660;</span></span>';
+          sh+='<div id="'+_hoRefId+'" style="display:none;margin-top:4px;padding:5px 10px;background:#fdfaff;border-left:3px solid #6a3a8c;border-radius:3px;font-size:11px;color:#3a1a5c;white-space:pre-wrap;line-height:1.5">'+esc(_hoRefCmt)+'</div>';
           sh+='</div>';
         }
         // Decision comment box (for RO's own comment to auditor)
