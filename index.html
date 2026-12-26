@@ -19267,7 +19267,7 @@ function _csDoSubmitReviewRequest(role, cfg, roleLabel, year, brFolder, reviewKe
     // Step 2: create/update review request record
     var region='';
     try{ var fd=sess.formData||{}; region=fd.brregion||fd.region||''; }catch(e){}
-    var reviewData={reviewKey:reviewKey,branchDisplay:brFolder.replace(/_/g,' '),status:'pending',submittedBy:cfg.auditor,submittedAt:new Date().toISOString(),sessionPath:path,region:region,note:''};
+    var reviewData={reviewKey:reviewKey,branchDisplay:brFolder.replace(/_/g,' '),status:'pending',submittedBy:cfg.auditor,submittedAt:new Date().toISOString(),sessionPath:path,region:region,note:'',roSupNotifSlug:_csAuditorSlug(cfg)};
     return fetch(reviewUrl,{headers:hdrs})
     .then(function(r2){ return r2.ok?r2.json():{sha:null}; })
     .then(function(ex2){
@@ -32180,7 +32180,8 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
 
 function _supWriteReviewNotif(reviewData, amended){
   var cfg=_csGetCfg();
-  var audSlug=reviewData.roSupNotifSlug||(reviewData.sessionPath?reviewData.sessionPath.split('/').pop().replace('.json',''):'');
+  var _spParts=(reviewData.sessionPath||'').split('/');
+  var audSlug=reviewData.roSupNotifSlug||(_spParts.length>=2?_spParts[_spParts.length-2]:'');
   if(!audSlug) return;
   var decisionLabel={'approved':'Approved','changes_requested':'Changes Requested','rejected':'Rejected'};
   var decisionIcon={'approved':'✓','changes_requested':'✎','rejected':'✗'};
