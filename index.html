@@ -35991,30 +35991,44 @@ function _csWriteNotification(cfg, targetSlug, sess){
 
 // Silent version: shows banner only when there ARE notifications; no toast on empty.
 // Used for periodic background polling so auditors don't see "No new notifications" every 3 min.
+// Uses same multi-slug logic as _csCheckNotifications to handle slug mismatches.
 function _csCheckNotificationsQuiet(cfg){
   var _suG={};
   try{ _suG=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
   if(!_suG.name&&!_suG.username) return;
   if(!cfg.token||!cfg.owner||!cfg.repo) return;
-  var _notifName=_suG.name||cfg.auditor||'';
-  if(!_notifName) return;
-  var mySlug=_csAuditorSlug({auditor:_notifName});
-  var path=_csNotifPath(mySlug);
-  var url=_csRepoBase(cfg)+'/contents/'+path;
   var hdrs=_csHdrs(cfg);
-  fetch(url,{headers:hdrs})
-  .then(function(r){ return r.ok?r.json():null; })
-  .then(function(file){
-    if(!file||!file.content) return;
-    var raw=file.content.replace(/\s/g,'');
-    var arr; try{ arr=JSON.parse(_csB64Dec(raw)); }catch(e){ return; }
-    if(!Array.isArray(arr)||!arr.length) return; // silent — no toast
-    _csShowNotifBanner(arr, function(){
-      var body={message:'[BRAINS] clear notifications for '+mySlug,content:_csB64Enc('[]'),sha:file.sha};
-      fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
+  var base=_csRepoBase(cfg);
+  var slugSet={};
+  if(_suG.name) slugSet[_csAuditorSlug({auditor:_suG.name})]=true;
+  if(cfg.auditor) slugSet[_csAuditorSlug(cfg)]=true;
+  if(_suG.username&&_suG.username!==_suG.name) slugSet[_csAuditorSlug({auditor:_suG.username})]=true;
+  var slugs=Object.keys(slugSet);
+  if(!slugs.length) return;
+  var fetches=slugs.map(function(slug){
+    var url=base+'/contents/'+_csNotifPath(slug);
+    return fetch(url,{headers:hdrs})
+      .then(function(r){ return r.ok?r.json().then(function(j){ return {slug:slug,file:j}; }):null; })
+      .catch(function(){ return null; });
+  });
+  Promise.all(fetches).then(function(results){
+    var merged=[]; var filesToClear=[];
+    results.forEach(function(res){
+      if(!res||!res.file||!res.file.content) return;
+      var arr; try{ arr=JSON.parse(_csB64Dec(res.file.content.replace(/\s/g,''))); }catch(e){ return; }
+      if(!Array.isArray(arr)||!arr.length) return;
+      arr.forEach(function(e){ merged.push(e); });
+      filesToClear.push({slug:res.slug,sha:res.file.sha});
     });
-  })
-  .catch(function(){});
+    if(!merged.length) return; // silent — no toast
+    _csShowNotifBanner(merged, function(){
+      filesToClear.forEach(function(f){
+        var url=base+'/contents/'+_csNotifPath(f.slug);
+        var body={message:'[BRAINS] clear notifications for '+f.slug,content:_csB64Enc('[]'),sha:f.sha};
+        fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
+      });
+    });
+  }).catch(function(){});
 }
 
 function _csCheckNotifications(cfg){
@@ -36023,28 +36037,55 @@ function _csCheckNotifications(cfg){
   try{ _suG=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
   if(!_suG.name&&!_suG.username) return;
   if(!cfg.token||!cfg.owner||!cfg.repo) return;
-  // Always use logged-in named user's name first (handles single-machine multi-user setup)
-  // so Qasim on a shared machine gets slug 'qasim_sarfraz' even if Cloud Settings say 'Administrator'
-  var _notifName=_suG.name||cfg.auditor||'';
-  if(!_notifName) return;
-  var mySlug=_csAuditorSlug({auditor:_notifName});
-  var path=_csNotifPath(mySlug);
-  var url=_csRepoBase(cfg)+'/contents/'+path;
+
+  // Build ALL slugs this auditor's notifications could have been written to.
+  // Historically, roSupNotifSlug was stored as _csAuditorSlug(cfg) where cfg.auditor
+  // was the Cloud Settings name on the SHARED machine — often 'Kamran Saleem' even
+  // when Qasim was logged in. So we must check every slug that could have been used:
+  //   1. Named user's own name (_suG.name) — the correct slug after the slug-fix
+  //   2. cfg.auditor (Cloud Settings name) — what old reviews stored
+  //   3. _suG.username (login username) — another possible fallback
   var hdrs=_csHdrs(cfg);
-  fetch(url,{headers:hdrs})
-  .then(function(r){ return r.ok?r.json():null; })
-  .then(function(file){
-    if(!file||!file.content) return;
-    var raw=file.content.replace(/\s/g,'');
-    var arr;
-    try{ arr=JSON.parse(_csB64Dec(raw)); }catch(e){ return; }
-    if(!Array.isArray(arr)||!arr.length){ toast('No new notifications.'); return; }
-    _csShowNotifBanner(arr, function(){
-      var body={message:'[BRAINS] clear notifications for '+mySlug,content:_csB64Enc('[]'),sha:file.sha};
-      fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
+  var base=_csRepoBase(cfg);
+  var slugSet={};
+  if(_suG.name) slugSet[_csAuditorSlug({auditor:_suG.name})]=true;
+  if(cfg.auditor) slugSet[_csAuditorSlug(cfg)]=true;
+  if(_suG.username&&_suG.username!==_suG.name) slugSet[_csAuditorSlug({auditor:_suG.username})]=true;
+  var slugs=Object.keys(slugSet);
+  if(!slugs.length) return;
+
+  // Fetch all slug files in parallel, then merge results
+  var fetches=slugs.map(function(slug){
+    var url=base+'/contents/'+_csNotifPath(slug);
+    return fetch(url,{headers:hdrs})
+      .then(function(r){ return r.ok?r.json().then(function(j){ return {slug:slug,file:j}; }):null; })
+      .catch(function(){ return null; });
+  });
+
+  Promise.all(fetches).then(function(results){
+    var merged=[];
+    var filesToClear=[];
+    results.forEach(function(res){
+      if(!res||!res.file||!res.file.content) return;
+      var arr; try{ arr=JSON.parse(_csB64Dec(res.file.content.replace(/\s/g,''))); }catch(e){ return; }
+      if(!Array.isArray(arr)||!arr.length) return;
+      arr.forEach(function(e){ merged.push(e); });
+      filesToClear.push({slug:res.slug,sha:res.file.sha});
     });
-  })
-  .catch(function(){});
+
+    if(!merged.length){
+      toast('No new notifications.');
+      return;
+    }
+    _csShowNotifBanner(merged, function(){
+      // Clear all files that had notifications
+      filesToClear.forEach(function(f){
+        var url=base+'/contents/'+_csNotifPath(f.slug);
+        var body={message:'[BRAINS] clear notifications for '+f.slug,content:_csB64Enc('[]'),sha:f.sha};
+        fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)}).catch(function(){});
+      });
+    });
+  }).catch(function(){});
 }
 
 function _csShowNotifBanner(entries, onDismiss){
