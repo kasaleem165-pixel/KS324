@@ -19623,10 +19623,10 @@ function _supShowReviewCommentPanel(rv, role, sha){
   el.style.cssText='position:fixed;top:60px;right:0;bottom:0;z-index:9990;width:360px;max-width:96vw;background:#fff;box-shadow:-4px 0 24px rgba(0,0,0,.18);border-left:3px solid '+dec[3]+';font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden';
 
   var h='';
-  // Header
+  // Header — shows "Supervisor Review Comments" to cover both RO and HO levels
   h+='<div style="background:'+dec[3]+';color:#fff;padding:10px 14px;display:flex;align-items:center;gap:8px;flex-shrink:0">';
   h+='<span style="font-size:16px">&#9998;</span>';
-  h+='<div style="flex:1;font-size:12.5px;font-weight:700">'+roleLabel+' Review Comments</div>';
+  h+='<div style="flex:1;font-size:12.5px;font-weight:700">Supervisor Review Comments</div>';
   h+='<button onclick="document.getElementById(\'_supCommentPanel\').remove();(function(){var _rp=document.getElementById(\'RP\');if(_rp)_rp.style.paddingRight=\'\';})();" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:0;line-height:1">&#x2715;</button>';
   h+='</div>';
 
@@ -19645,52 +19645,22 @@ function _supShowReviewCommentPanel(rv, role, sha){
     h+='<div style="background:#f8f9fa;border-left:3px solid '+dec[3]+';border-radius:4px;padding:9px 12px;font-size:12px;color:#1a3a5c;line-height:1.6;white-space:pre-wrap;margin-bottom:14px">'+esc(rv.supervisorComment)+'</div>';
   }
 
-  // Per-observation comments — clickable, scroll to obs
-  if(hasObs){
-    h+='<div style="font-size:10px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#128204; Click an observation to jump to it in the report</div>';
-    obsKeys.forEach(function(id,idx){
-      // Look up title from DB directly (works even if report not yet generated)
-      var dbTitle=id;
-      if(DB&&DB.observations){ for(var _di=0;_di<DB.observations.length;_di++){ if(DB.observations[_di].id===id){ dbTitle=DB.observations[_di].title||id; break; } } }
-      if(dbTitle===id&&DB&&DB.customs){ for(var _ci=0;_ci<DB.customs.length;_ci++){ if(DB.customs[_ci].id===id){ dbTitle=DB.customs[_ci].title||id; break; } } }
-      var info=obsInfoMap[id]||{title:dbTitle,num:'',anchorId:'oc-'+id};
-      if(info.title===id) info.title=dbTitle; // upgrade raw-id fallback with real title
-      var numBadge=info.num?'<span style="background:#c9962a;color:#fff;font-size:10px;font-weight:800;padding:1px 7px;border-radius:8px;margin-right:6px;flex-shrink:0">Obs. '+esc(info.num)+'</span>':'<span style="background:#888;color:#fff;font-size:10px;font-weight:800;padding:1px 7px;border-radius:8px;margin-right:6px;flex-shrink:0">'+esc(id)+'</span>';
-      // Look up observation + recommendation text
-      var obsBodyText=''; var obsRecText='';
-      if(DB&&DB.observations){ for(var _ot=0;_ot<DB.observations.length;_ot++){ if(DB.observations[_ot].id===id){ obsBodyText=DB.observations[_ot].observation||''; obsRecText=DB.observations[_ot].recommendation||''; break; } } }
-      if(!obsBodyText&&DB&&DB.customs){ for(var _oct=0;_oct<DB.customs.length;_oct++){ if(DB.customs[_oct].id===id){ obsBodyText=DB.customs[_oct].observation||''; obsRecText=DB.customs[_oct].recommendation||''; break; } } }
-      var safeAid='_arobs_'+idx;
-      h+='<div style="border:1px solid #f5c842;border-radius:6px;margin-bottom:8px;overflow:hidden">';
-      // Title row with jump + expand
-      h+='<div style="background:#fffbe6;padding:6px 10px;display:flex;align-items:center;border-bottom:1px solid #f5e090;gap:6px">';
-      h+=numBadge;
-      h+='<span onclick="_supJumpToObs(\''+esc(info.anchorId)+'\',\''+esc(id)+'\')" style="font-size:11px;font-weight:700;color:#7a5500;flex:1;cursor:pointer">'+esc(info.title)+'</span>';
-      if(obsBodyText||obsRecText){
-        h+='<button type="button" onclick="(function(el,btn){el.style.display=el.style.display===\'none\'?\'block\':\'none\';btn.textContent=el.style.display===\'none\'?\'Show ▾\':\'Hide ▴\';})(document.getElementById(\''+safeAid+'\'),this)" style="background:#f5e090;border:1px solid #f0c840;color:#7a5500;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;flex-shrink:0">Show &#9662;</button>';
-      }
-      h+='<button type="button" onclick="_supJumpToObs(\''+esc(info.anchorId)+'\',\''+esc(id)+'\')" style="background:#c9962a;color:#fff;border:none;border-radius:4px;padding:3px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:Inter,sans-serif;flex-shrink:0">&#9998; Edit</button>';
-      h+='</div>';
-      // Collapsible observation body
-      if(obsBodyText||obsRecText){
-        h+='<div id="'+safeAid+'" style="display:none;padding:8px 10px;background:#fefdf5;border-bottom:1px solid #f5e090">';
-        if(obsBodyText){ h+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px">Observation</div><div style="font-size:11px;color:#333;white-space:pre-wrap;line-height:1.5;margin-bottom:6px">'+esc(obsBodyText)+'</div>'; }
-        if(obsRecText){ h+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px">Recommendation</div><div style="font-size:11px;color:#333;white-space:pre-wrap;line-height:1.5">'+esc(obsRecText)+'</div>'; }
-        h+='</div>';
-      }
-      // Supervisor comment
-      h+='<div style="padding:7px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;border-bottom:1px solid #f5e090;background:#fffbe6"><span style="font-size:9.5px;font-weight:700;color:#7a5500;display:block;margin-bottom:2px">SUPERVISOR COMMENT</span>'+esc(_mergedObsCmts[id])+'</div>';
-      // Auditor reply box
-      var prevReply=(rv.auditorReplies&&rv.auditorReplies[id])||'';
-      h+='<div style="padding:7px 10px;background:#f0f8ff">';
-      h+='<div style="font-size:10px;font-weight:700;color:#1a6030;margin-bottom:4px">&#9998; Your Reply:</div>';
-      h+='<textarea id="_audReply_'+esc(id)+'" rows="2" placeholder="Type your reply to this comment..." style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid #90c0e0;border-radius:4px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical;color:#1a3a5c">'+esc(prevReply)+'</textarea>';
-      h+='</div>';
-      h+='</div>';
-    });
+  // Overall RO comment (shown at top if present alongside per-obs)
+  if(rv.supervisorComment&&obsKeys.length){
+    h+='<div style="background:#fffbe6;border-left:3px solid #c9962a;border-radius:4px;padding:8px 12px;margin-bottom:10px">';
+    h+='<div style="font-size:9.5px;font-weight:700;color:#7a5500;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px">'+esc(roleLabel)+' — Overall Comment</div>';
+    h+='<div style="font-size:11.5px;color:#5a3a00;white-space:pre-wrap">'+esc(rv.supervisorComment)+'</div>';
+    h+='</div>';
   }
 
-  // Overall auditor reply — only when supervisor used overall comment AND no per-obs comments
+  // Placeholder: obs cards populated asynchronously (merges RO + HO comments into one card each)
+  h+='<div id="_obsCardsPnl">';
+  if(hasObs){
+    h+='<div style="font-size:10px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#128204; Loading supervisor comments…</div>';
+  }
+  h+='</div>';
+
+  // Overall reply — only when RO used overall comment AND no per-obs comments
   var hasPerObsComments=!!(obsKeys.length);
   if(rv.supervisorComment&&!hasPerObsComments){
     var prevOverall=(rv.auditorReplies&&rv.auditorReplies['_overall'])||'';
@@ -19698,19 +19668,14 @@ function _supShowReviewCommentPanel(rv, role, sha){
     h+='<div style="font-size:10px;font-weight:800;color:#1a6030;text-transform:uppercase;letter-spacing:.6px;margin-bottom:5px">&#9998; Your Overall Reply</div>';
     h+='<textarea id="_audReply__overall" rows="2" placeholder="Reply to the overall comment..." style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #90c0e0;border-radius:4px;font-size:12px;font-family:Inter,sans-serif;resize:vertical;color:#1a3a5c">'+esc(prevOverall)+'</textarea>';
     h+='</div>';
-  } else if(rv.supervisorComment&&hasPerObsComments){
-    h+='<div style="margin-top:8px;background:#f0f4f8;border-left:3px solid #c9962a;border-radius:4px;padding:8px 12px">';
-    h+='<div style="font-size:10px;font-weight:700;color:#7a5500">&#128204; Overall Comment from Supervisor:</div>';
-    h+='<div style="font-size:11.5px;color:#5a3a00;margin-top:4px;white-space:pre-wrap">'+esc(rv.supervisorComment)+'</div>';
-    h+='<div style="font-size:10px;color:#888;margin-top:6px;font-style:italic">Reply on each observation above — no separate overall reply needed.</div>';
-    h+='</div>';
   }
 
   if(!rv.supervisorComment&&!hasObs){
+    h+='<div id="_obsCardsPnl"></div>';
     h+='<div style="font-size:12px;color:#888;font-style:italic">No written comments — decision only.</div>';
   }
 
-  // Supervisor follow-up response (shown below auditor reply area if supervisor has responded)
+  // Supervisor follow-up response
   if(rv.supervisorFollowup){
     h+='<div style="margin-top:14px;border-top:2px dashed #1a3a5c;padding-top:12px">';
     h+='<div style="font-size:10px;font-weight:800;color:#1a3a5c;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">&#128226; Supervisor Follow-up Response</div>';
@@ -19719,11 +19684,8 @@ function _supShowReviewCommentPanel(rv, role, sha){
     h+='</div>';
   }
 
-  // Full review trail — all previous rounds with supervisor comments and auditor replies
+  // Full review trail
   h+=_supBuildReviewTrailHtml(rv);
-
-  // HO comments placeholder — populated asynchronously after DOM insertion
-  h+='<div id="_hoCommentSectionPnl"></div>';
 
   h+='</div>';
 
@@ -19743,50 +19705,74 @@ function _supShowReviewCommentPanel(rv, role, sha){
   window._supCurrentReviewData = rv;
   _supAcknowledgeReview(rv, sha);
 
-  // Async: load HO supervisor comments and render below RO section
+  // Async: fetch HO data then render merged per-obs cards (one card per obs, both supervisors' comments inside)
   (function(){
     var cfg3=_csGetCfg();
-    if(!cfg3.token||!cfg3.owner||!cfg3.repo) return;
-    var hoUrl=_csRepoBase(cfg3)+'/contents/'+_SUP_REVIEW_PATH+rv.reviewKey+'_ho.json';
-    fetch(hoUrl,{headers:_csHdrs(cfg3)})
-    .then(function(r){ return r.ok?r.json():null; })
-    .then(function(hf){
-      if(!hf||!hf.content) return;
-      var hv; try{ hv=JSON.parse(_csB64Dec(hf.content.replace(/\s/g,''))); }catch(e){ return; }
-      var hoSlot=document.getElementById('_hoCommentSectionPnl');
-      if(!hoSlot) return;
-      var hoCmts=hv.obsDecisionComments||hv.obsComments||{};
-      var hoKeys=Object.keys(hoCmts);
-      var hoOverall=hv.supervisorComment||'';
-      if(!hoKeys.length&&!hoOverall) return; // HO left no written comments — nothing to show
-      var hoDecMap={'approved':['&#10003; Approved','#1a6030'],'changes_requested':['&#9998; Changes Requested','#7a5500'],'rejected':['&#10007; Rejected','#c0392b']};
-      var hoDec=hoDecMap[hv.status]||['Reviewed','#555'];
-      var hh='<div style="margin-top:16px;border-top:2px solid #6a3a8c;padding-top:12px">';
-      hh+='<div style="display:flex;align-items:center;gap:7px;margin-bottom:8px">';
-      hh+='<span style="font-size:16px">&#127963;</span>';
-      hh+='<div style="font-size:11px;font-weight:800;color:#6a3a8c;text-transform:uppercase;letter-spacing:.5px">HO Supervisor Comments</div>';
-      hh+='<span style="background:#6a3a8c;color:#fff;font-size:10px;font-weight:700;padding:2px 10px;border-radius:8px">'+hoDec[0]+'</span>';
-      hh+='</div>';
-      hh+='<div style="font-size:11px;color:#888;margin-bottom:10px">By <strong style="color:#6a3a8c">'+esc(hv.supervisorName||'HO Supervisor')+'</strong> &nbsp;·&nbsp; '+_supFmtDate(hv.reviewedAt||'')+'</div>';
+    var hoUrl=cfg3.token?(_csRepoBase(cfg3)+'/contents/'+_SUP_REVIEW_PATH+rv.reviewKey+'_ho.json'):null;
+    var hoPromise=hoUrl?fetch(hoUrl,{headers:_csHdrs(cfg3)}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}):Promise.resolve(null);
+    hoPromise.then(function(hf){
+      var hv=null;
+      if(hf&&hf.content){ try{ hv=JSON.parse(_csB64Dec(hf.content.replace(/\s/g,''))); }catch(e){} }
+      var hoCmts=hv?(hv.obsDecisionComments||hv.obsComments||{}):{};
+      var hoOverall=hv?(hv.supervisorComment||''):'';
+      // Build unified obs list: union of RO obs keys + HO obs keys
+      var allIds={};
+      Object.keys(_mergedObsCmts).forEach(function(id){ allIds[id]=true; });
+      Object.keys(hoCmts).forEach(function(id){ allIds[id]=true; });
+      var allIdArr=Object.keys(allIds);
+      var slot=document.getElementById('_obsCardsPnl');
+      if(!slot) return;
+      var cc='';
+      // HO overall comment banner (above obs cards)
       if(hoOverall){
-        hh+='<div style="background:#f9f4ff;border-left:3px solid #6a3a8c;border-radius:4px;padding:9px 12px;font-size:12px;color:#3a1a5c;line-height:1.6;white-space:pre-wrap;margin-bottom:10px">';
-        hh+='<div style="font-size:9.5px;font-weight:700;color:#6a3a8c;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px">Overall Comment</div>';
-        hh+=esc(hoOverall)+'</div>';
+        cc+='<div style="background:#f9f4ff;border-left:3px solid #6a3a8c;border-radius:4px;padding:8px 12px;margin-bottom:10px">';
+        cc+='<div style="font-size:9.5px;font-weight:700;color:#6a3a8c;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px">HO Supervisor — Overall Comment</div>';
+        cc+='<div style="font-size:11.5px;color:#3a1a5c;white-space:pre-wrap">'+esc(hoOverall)+'</div>';
+        cc+='</div>';
       }
-      hoKeys.forEach(function(id){
+      if(allIdArr.length){
+        cc+='<div style="font-size:10px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#128204; Click observation title to jump in report</div>';
+      }
+      allIdArr.forEach(function(id,idx){
         var dbTitle=id;
-        if(DB&&DB.observations){ for(var _i=0;_i<DB.observations.length;_i++){ if(DB.observations[_i].id===id){ dbTitle=DB.observations[_i].title||id; break; } } }
+        if(DB&&DB.observations){ for(var _di=0;_di<DB.observations.length;_di++){ if(DB.observations[_di].id===id){ dbTitle=DB.observations[_di].title||id; break; } } }
         if(dbTitle===id&&DB&&DB.customs){ for(var _ci=0;_ci<DB.customs.length;_ci++){ if(DB.customs[_ci].id===id){ dbTitle=DB.customs[_ci].title||id; break; } } }
-        hh+='<div style="border:1px solid #c9a8e0;border-radius:6px;margin-bottom:8px;overflow:hidden">';
-        hh+='<div style="background:#f9f4ff;padding:6px 10px;border-bottom:1px solid #c9a8e0">';
-        hh+='<span style="font-size:11px;font-weight:700;color:#6a3a8c">'+esc(dbTitle)+'</span>';
-        hh+='</div>';
-        hh+='<div style="padding:7px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;background:#fdfaff"><span style="font-size:9.5px;font-weight:700;color:#6a3a8c;display:block;margin-bottom:2px">HO SUPERVISOR COMMENT</span>'+esc(hoCmts[id])+'</div>';
-        hh+='</div>';
+        var info=obsInfoMap[id]||{title:dbTitle,num:'',anchorId:'oc-'+id};
+        if(info.title===id) info.title=dbTitle;
+        var numBadge=info.num?'<span style="background:#c9962a;color:#fff;font-size:10px;font-weight:800;padding:1px 7px;border-radius:8px;margin-right:6px;flex-shrink:0">Obs. '+esc(info.num)+'</span>':'';
+        var roCmt=_mergedObsCmts[id]||'';
+        var hoCmt=hoCmts[id]||'';
+        var prevReply=(rv.auditorReplies&&rv.auditorReplies[id])||'';
+        // Card border: amber if RO only, purple if HO only, both colours if both
+        var cardBorder=roCmt&&hoCmt?'#8c6a3a':'';
+        var headerBg=roCmt&&hoCmt?'#fdf8ef':'#fffbe6';
+        cc+='<div style="border:1px solid #d0b87a;border-radius:6px;margin-bottom:10px;overflow:hidden">';
+        // Title row
+        cc+='<div style="background:'+headerBg+';padding:6px 10px;display:flex;align-items:center;border-bottom:1px solid #f5e090;gap:6px">';
+        cc+=numBadge;
+        cc+='<span onclick="_supJumpToObs(\''+esc(info.anchorId)+'\',\''+esc(id)+'\')" style="font-size:11px;font-weight:700;color:#7a5500;flex:1;cursor:pointer;text-decoration:underline;text-underline-offset:2px">'+esc(info.title)+'</span>';
+        cc+='</div>';
+        // RO comment (amber strip)
+        if(roCmt){
+          cc+='<div style="padding:6px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;background:#fffbe6;border-bottom:1px solid #f5e090">';
+          cc+='<span style="font-size:9px;font-weight:800;color:#c9962a;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:.5px">'+esc(roleLabel)+' Comment</span>';
+          cc+=esc(roCmt)+'</div>';
+        }
+        // HO comment (purple strip)
+        if(hoCmt){
+          cc+='<div style="padding:6px 10px;font-size:12px;color:#333;line-height:1.5;white-space:pre-wrap;background:#fdfaff;border-bottom:1px solid #d0b0f0">';
+          cc+='<span style="font-size:9px;font-weight:800;color:#6a3a8c;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:.5px">HO Supervisor Comment</span>';
+          cc+=esc(hoCmt)+'</div>';
+        }
+        // Single reply textarea for auditor
+        cc+='<div style="padding:7px 10px;background:#f0f8ff">';
+        cc+='<div style="font-size:10px;font-weight:700;color:#1a6030;margin-bottom:4px">&#9998; Your Reply:</div>';
+        cc+='<textarea id="_audReply_'+esc(id)+'" rows="2" placeholder="Type your reply..." style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid #90c0e0;border-radius:4px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical;color:#1a3a5c">'+esc(prevReply)+'</textarea>';
+        cc+='</div>';
+        cc+='</div>';
       });
-      hh+='</div>';
-      hoSlot.innerHTML=hh;
-    }).catch(function(){});
+      slot.innerHTML=cc;
+    });
   })();
 
   // Async: pre-load any previously submitted replies so textareas are pre-filled
