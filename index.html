@@ -30817,9 +30817,12 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
           var _pp=allProps[_pi];
           if(_propOkStatuses.indexOf(_pp.status)>=0&&(!brCode||_pp.branch_code===brCode)) props.push(_pp);
         }
-        // If HO has reviewed and current user is RO, also fetch the HO review JSON
+        // If current user is RO Supervisor and this is not already a _ho review key,
+        // always attempt to fetch {reviewKey}_ho.json — show HO panel if the file exists.
+        // We do NOT rely on hoReviewedAt in the base file because _doSubmit overwrites
+        // the base file without preserving that field, clearing it every time RO submits.
         var _curRole=(_umGetCurrentUser()||{}).role||'';
-        var _needHOFetch=rvData.hoReviewedAt&&(_isROSup(_curRole)||_curRole==='supervisor')&&reviewKey.slice(-3)!=='_ho';
+        var _needHOFetch=(_isROSup(_curRole)||_curRole==='supervisor')&&reviewKey.slice(-3)!=='_ho';
         if(_needHOFetch){
           var _hoRvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_ho.json';
           fetch(_hoRvUrl,{headers:_csHdrs(cfg)})
