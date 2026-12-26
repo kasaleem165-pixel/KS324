@@ -32145,7 +32145,10 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       submittedBy: prevData.submittedBy||origSubmittedBy||'',
       submittedAt: prevData.submittedAt||origSubmittedAt||'',
       reviewHistory: history,
-      roSupNotifSlug: prevData.roSupNotifSlug||''
+      roSupNotifSlug: prevData.roSupNotifSlug||'',
+      hoReviewedAt: prevData.hoReviewedAt||'',
+      hoDecision: prevData.hoDecision||'',
+      hoSupervisorName: prevData.hoSupervisorName||''
     };
     var isUpdate=history.length>0;
     var body={message:'[BRAINS] '+(isUpdate?'Review updated':'Review')+': '+reviewKey,content:_csB64Enc(JSON.stringify(reviewData,null,2))};
@@ -32207,7 +32210,32 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
           bd.hoSupervisorName=reviewData.supervisorName;
           var bb={message:'[BRAINS] HO reviewed: '+_hoBaseKey,content:_csB64Enc(JSON.stringify(bd,null,2))};
           if(bf.sha) bb.sha=bf.sha;
-          return fetch(_hoBaseUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(bb)});
+          fetch(_hoBaseUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(bb)});
+          // Notify RO supervisor that HO has reviewed
+          var roNotifSlug=bd.supervisorNotifSlug||'';
+          if(roNotifSlug){
+            var roNotifEntry={
+              from:_csAuditorSlug(cfg),
+              fromName:reviewData.supervisorName||'HO Supervisor',
+              at:new Date().toISOString(),
+              branch:(bd.branchDisplay||_hoBaseKey).replace(/_/g,' '),
+              reviewKey:_hoBaseKey,
+              type:'ho_review_complete',
+              msg:'<strong>HO Supervisor</strong> has reviewed <strong>'+(bd.branchDisplay||_hoBaseKey).replace(/_/g,' ')+'</strong> — please open the branch to see their comments and take action.'
+            };
+            var roNotifUrl=_csRepoBase(cfg)+'/contents/_notifications/'+roNotifSlug+'.json';
+            fetch(roNotifUrl,{headers:hdrs})
+            .then(function(rn){ return rn.ok?rn.json():{content:'W10=',sha:null}; })
+            .then(function(en){
+              var arr; try{ arr=JSON.parse(_csB64Dec((en.content||'W10=').replace(/\s/g,''))); }catch(e){ arr=[]; }
+              if(!Array.isArray(arr)) arr=[];
+              arr=arr.filter(function(e){ return !(e.reviewKey===roNotifEntry.reviewKey&&e.type==='ho_review_complete'); });
+              arr.push(roNotifEntry);
+              var rnb={message:'[BRAINS] HO review notification for '+roNotifSlug,content:_csB64Enc(JSON.stringify(arr,null,2))};
+              if(en&&en.sha) rnb.sha=en.sha;
+              return fetch(roNotifUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(rnb)});
+            }).catch(function(){});
+          }
         }).catch(function(){});
       }
       var modal=document.getElementById('_supReviewModal');
@@ -35964,6 +35992,9 @@ function _csShowNotifBanner(entries, onDismiss){
     }
     if(e.type==='review_request_ho'&&e.reviewKey){
       h+='<div style="margin-top:8px"><button onclick="document.getElementById(\'_csNotifBanner\').remove();_supShowDashboard();" style="background:#6a3a8c;color:#fff;border:none;border-radius:4px;padding:5px 13px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128203; Open Dashboard</button></div>';
+    }
+    if(e.type==='ho_review_complete'&&e.reviewKey){
+      h+='<div style="margin-top:8px"><button onclick="document.getElementById(\'_csNotifBanner\').remove();_supOpenReview(\''+esc(e.reviewKey)+'\');" style="background:#6a3a8c;color:#fff;border:none;border-radius:4px;padding:5px 13px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#127963; View HO Comments</button></div>';
     }
     h+='</div>';
   });
