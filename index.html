@@ -28245,7 +28245,17 @@ function _supViewAuditorReply(reviewKey, branchLabel){
         h+='</div>';
       });
       h+='<div style="font-size:10.5px;color:#888;margin-top:4px;border-top:1px solid #eee;padding-top:8px">Replied by <strong>'+esc(rd.repliedBy||'Auditor')+'</strong> on '+_supFmtDate(rd.repliedAt||'')+'</div>';
-      h+='</div></div>';
+      h+='</div>';
+      // Action buttons footer
+      var _safeBrLabel=branchLabel.replace(/'/g,"\\'");
+      var _safeRvKey=reviewKey.replace(/'/g,"\\'");
+      h+='<div style="padding:12px 18px;border-top:2px solid #e0e8f0;background:#f8fafd;display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0">';
+      h+='<button onclick="document.getElementById(\'_supReplyViewOverlay\').remove();_supDoLoadSession(\''+_safeRvKey+'\',\''+_safeBrLabel+'\')" style="flex:1;min-width:140px;padding:9px 14px;background:#1a3557;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128196; Re-Review Report</button>';
+      if(_isROSup((_umGetCurrentUser()||{}).role||'')){
+        h+='<button onclick="document.getElementById(\'_supReplyViewOverlay\').remove();_rvForwardToHO_fromKey(\''+_safeRvKey+'\')" style="flex:1;min-width:140px;padding:9px 14px;background:#6a3fa0;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9658; Forward to HO Supervisor</button>';
+      }
+      h+='</div>';
+      h+='</div>';
       el.innerHTML=h;
       document.body.appendChild(el);
       el.addEventListener('click',function(ev){ if(ev.target===el) el.remove(); });
@@ -29578,6 +29588,56 @@ function _rvForwardToHO(){
 }
 
 
+// Forward to HO from reviewKey directly (called from Auditor Replies modal — no session loaded)
+function _rvForwardToHO_fromKey(reviewKey){
+  var r=_userRole();
+  if(!_isROSup(r)&&r!=='administrator'){ toast('Only RO Supervisor can forward to HO.'); return; }
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ toast('Cloud Settings not configured.'); return; }
+  var rvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'.json';
+  var hdrs=_csHdrs(cfg);
+  toast('Loading review data...');
+  fetch(rvUrl,{headers:hdrs})
+  .then(function(r2){ return r2.ok?r2.json():null; })
+  .then(function(rvf){
+    var rvd={};
+    if(rvf&&rvf.content){ try{ rvd=JSON.parse(_csB64Dec(rvf.content.replace(/\s/g,''))); }catch(e){} }
+    var branchDisplay=rvd.branchDisplay||reviewKey.replace(/_/g,' ');
+    if(!confirm('Forward "'+branchDisplay+'" to HO Supervisor for final review and issuance?')){ return; }
+    var userObj=_umGetCurrentUser()||{};
+    var roName=userObj.name||userObj.username||'RO Supervisor';
+    var roSlug=_csAuditorSlug({auditor:roName});
+    var hoKey=reviewKey+'_ho';
+    var hoPath=_SUP_REVIEW_PATH+hoKey+'.json';
+    var hoUrl2=_csRepoBase(cfg)+'/contents/'+hoPath;
+    var hoDat={
+      reviewKey:hoKey,
+      branchDisplay:branchDisplay,
+      status:'pending',
+      submittedBy:roName,
+      roSupNotifSlug:roSlug,
+      submittedAt:new Date().toISOString(),
+      sessionPath:rvd.sessionPath||'',
+      region:rvd.region||'',
+      hoForwardedBy:roName
+    };
+    toast('Forwarding to HO Supervisor...');
+    fetch(hoUrl2,{headers:hdrs})
+    .then(function(r3){ return r3.ok?r3.json():{sha:null}; })
+    .then(function(existing){
+      var body={message:'[BRAINS] HO review request: '+hoKey,content:_csB64Enc(JSON.stringify(hoDat,null,2))};
+      if(existing&&existing.sha) body.sha=existing.sha;
+      return fetch(hoUrl2,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+    })
+    .then(function(r4){
+      if(!r4||(r4.status!==200&&r4.status!==201)){ toast('Failed to forward.'); return; }
+      toast('Forwarded to HO Supervisor successfully.');
+    })
+    .catch(function(){ toast('Error forwarding to HO.'); });
+  })
+  .catch(function(){ toast('Error loading review data.'); });
+}
+
 /* ─────────────────────────────────────────────────────────────────────────── */
 /* HO ISSUANCE NOTIFICATION                                                    */
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -30034,7 +30094,7 @@ function _supRenderChips(sessions,reviews){
   rkeys.forEach(function(k){
     if(!_supInRegion(k,reviews)) return;
     var rv=reviews[k];
-    if(rv&&rv.status==='pending') pending++;
+    if(rv&&(rv.status==='pending'||rv.status==='auditor_replied')) pending++;
     else if(rv&&(rv.status==='approved'||rv.status==='rejected'||rv.status==='changes_requested')) reviewed++;
   });
   function chip(label,val,bg){
@@ -30134,12 +30194,15 @@ function _supRenderProgress(sessions,reviews){
       h+='<td style="padding:9px 12px;text-align:center">';
       // Load session button (first auditor's session)
       var firstSess=brSessions[0];
-      var hasBeenReviewed=!!(rv.status&&rv.status!=='pending');
+      var hasBeenReviewed=!!(rv.status&&rv.status!=='pending'&&rv.status!=='auditor_replied');
       if(!hasBeenReviewed){
         h+='<button onclick="_supViewSession(\''+esc(firstSess.path)+'\',\''+esc(firstSess.sha||'')+'\',\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#1a3a5c;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:4px">&#128065; View</button>';
       }
       if(rv.status==='pending'){
         h+='<button onclick="_supOpenReview(\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#c9962a;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Review</button>';
+      }
+      if(rv.status==='auditor_replied'){
+        h+='<button onclick="_supViewAuditorReply(\''+esc(yr+'_'+brRaw)+'\',\''+esc(rv.branchDisplay||brDisplay)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128172; See Reply &amp; Act</button>';
       }
       if(rv.status==='changes_requested'||rv.status==='rejected'){
         h+='<button onclick="_supOpenReview(\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10003; Re-Review</button>';
@@ -30161,7 +30224,7 @@ function _supRenderPending(sessions,reviews){
   var pending=[];
   Object.keys(reviews).forEach(function(k){
     var rv=reviews[k];
-    if(rv&&rv.status==='pending'&&_supInRegion(k,reviews)) pending.push({key:k,rv:rv});
+    if(rv&&(rv.status==='pending'||rv.status==='auditor_replied')&&_supInRegion(k,reviews)) pending.push({key:k,rv:rv});
   });
   if(!pending.length){
     _supSetContent('<div style="text-align:center;padding:60px;color:#888;font-size:13px">&#10003; No pending reviews. All caught up!</div>');
@@ -30172,20 +30235,36 @@ function _supRenderPending(sessions,reviews){
   pending.forEach(function(p){
     var rv=p.rv;
     var _rpKey=p.key;
-    h+='<div style="background:#fff;border:1px solid #f5c842;border-left:4px solid #c9962a;border-radius:6px;padding:16px 18px;display:flex;align-items:center;gap:14px">';
-    h+='<div style="font-size:28px">&#9203;</div>';
+    var _isReplied=(rv.status==='auditor_replied');
+    var _cardBorderLeft=_isReplied?'4px solid #1a6030':'4px solid #c9962a';
+    var _cardBg=_isReplied?'#f0fff4':'#fff';
+    var _cardIcon=_isReplied?'&#128172;':'&#9203;';
+    h+='<div style="background:'+_cardBg+';border:1px solid #e0e8f0;border-left:'+_cardBorderLeft+';border-radius:6px;padding:16px 18px;display:flex;align-items:center;gap:14px">';
+    h+='<div style="font-size:28px">'+_cardIcon+'</div>';
     h+='<div style="flex:1">';
     h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(rv.branchDisplay||_rpKey)+'</div>';
-    h+='<div style="font-size:11px;color:#666;margin-top:2px">Submitted by <strong>'+esc(rv.submittedBy||'Unknown')+'</strong> on '+_supFmtDate(rv.submittedAt||'')+'</div>';
-    if(rv.note) h+='<div style="font-size:11px;color:#444;margin-top:4px;font-style:italic">"'+esc(rv.note)+'"</div>';
+    if(_isReplied){
+      h+='<div style="font-size:11px;color:#1a6030;font-weight:700;margin-top:2px">&#128172; Auditor has replied — awaiting your response</div>';
+      h+='<div style="font-size:11px;color:#666;margin-top:1px">Replied on '+_supFmtDate(rv.auditorRepliedAt||rv.submittedAt||'')+'</div>';
+    } else {
+      h+='<div style="font-size:11px;color:#666;margin-top:2px">Submitted by <strong>'+esc(rv.submittedBy||'Unknown')+'</strong> on '+_supFmtDate(rv.submittedAt||'')+'</div>';
+    }
+    if(rv.note&&!_isReplied) h+='<div style="font-size:11px;color:#444;margin-top:4px;font-style:italic">"'+esc(rv.note)+'"</div>';
     h+='</div>';
     h+='<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">';
-    if(rv.sessionPath){
+    if(rv.sessionPath&&!_isReplied){
       h+='<button onclick="_supViewSessionByPath(\''+esc(rv.sessionPath)+'\',\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128065; View Report</button>';
     }
-    h+='<button onclick="_supOpenReview(\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#c9962a;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Write Review</button>';
-    if(_rpIsRO){
+    if(_isReplied){
+      h+='<button onclick="_supViewAuditorReply(\''+esc(_rpKey)+'\',\''+esc(rv.branchDisplay||_rpKey)+'\')" style="padding:6px 14px;background:#1a6030;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128172; See Reply &amp; Act</button>';
+    } else {
+      h+='<button onclick="_supOpenReview(\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#c9962a;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Write Review</button>';
+    }
+    if(_rpIsRO&&!_isReplied){
       h+='<button onclick="_supQuickForwardToHO(\''+esc(_rpKey)+'\',\''+esc(rv.branchDisplay||_rpKey)+'\',\''+esc(rv.sessionPath||'')+'\',\''+esc(rv.region||'')+'\')" style="padding:6px 14px;background:#6a3a8c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9654; Forward to HO</button>';
+    }
+    if(_rpIsRO&&_isReplied){
+      h+='<button onclick="_rvForwardToHO_fromKey(\''+esc(_rpKey)+'\')" style="padding:6px 14px;background:#6a3a8c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9654; Forward to HO</button>';
     }
     h+='</div>';
     h+='</div>';
@@ -30198,7 +30277,7 @@ function _supRenderReviewed(sessions,reviews){
   var done=[];
   Object.keys(reviews).forEach(function(k){
     var rv=reviews[k];
-    if(rv&&rv.status&&rv.status!=='pending'&&_supInRegion(k,reviews)) done.push({key:k,rv:rv});
+    if(rv&&rv.status&&rv.status!=='pending'&&rv.status!=='auditor_replied'&&_supInRegion(k,reviews)) done.push({key:k,rv:rv});
   });
   if(!done.length){
     _supSetContent('<div style="text-align:center;padding:60px;color:#888;font-size:13px">No reviewed reports yet.</div>');
@@ -30227,10 +30306,11 @@ function _supRenderReviewed(sessions,reviews){
 
 function _supStatusBadge(status){
   var map={
-    'pending':    ['&#9203; Pending Review','#c9962a','#fff8e6'],
-    'approved':   ['&#10003; Approved',     '#1a6030','#e8f8ee'],
-    'rejected':   ['&#10007; Rejected',     '#c0392b','#fdf0f0'],
-    'changes_requested':['&#9998; Changes Requested','#1a3a5c','#e8f0fb']
+    'pending':          ['&#9203; Pending Review',    '#c9962a','#fff8e6'],
+    'auditor_replied':  ['&#128172; Auditor Replied', '#1a6030','#edfaf1'],
+    'approved':         ['&#10003; Approved',         '#1a6030','#e8f8ee'],
+    'rejected':         ['&#10007; Rejected',         '#c0392b','#fdf0f0'],
+    'changes_requested':['&#9998; Changes Requested', '#1a3a5c','#e8f0fb']
   };
   var s=map[status];
   if(!s) return '<span style="font-size:10.5px;color:#aaa">—</span>';
@@ -31775,6 +31855,7 @@ function _supSendAuditorReply(){
       var rvUpd; try{ rvUpd=JSON.parse(_csB64Dec(rvFile.content.replace(/\s/g,''))); }catch(e){ return; }
       rvUpd.auditorRepliedAt=new Date().toISOString();
       rvUpd.auditorReplies=replies;
+      rvUpd.status='auditor_replied'; // re-surfaces in supervisor's Pending Review tab
       var rvBody={message:'[BRAINS] Auditor replied: '+rv.reviewKey,content:_csB64Enc(JSON.stringify(rvUpd,null,2)),sha:rvFile.sha};
       return fetch(rvUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(rvBody)});
     }).catch(function(){});
