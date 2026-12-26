@@ -31060,7 +31060,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         var _hoC=_hoObsCmt[_hoid]||'';
         var _hoDStyle=_hoDecMap[_hoD]||{lbl:_hoD,col:'#555',bg:'#f0f0f0'};
         var _hoObTitle=''; for(var _hotj=0;_hotj<obsList.length;_hotj++){if(obsList[_hotj].id===_hoid){_hoObTitle=obsList[_hotj].title;break;}}
-        var _hoLbl=_hoLabelMap[_hoid]||_hoid;
+        var _hoLbl=_hoLabelMap[_hoid]||_rptLbls[_hoid]||_hoid;
         h+='<div style="margin-bottom:6px;padding:5px 8px;border:1px solid '+_hoDStyle.col+'44;border-radius:5px;background:'+_hoDStyle.bg+'">';
         h+='<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">';
         h+='<span style="font-size:10px;font-weight:800;color:'+_hoDStyle.col+';background:'+_hoDStyle.bg+';border:1px solid '+_hoDStyle.col+';border-radius:3px;padding:1px 6px">'+esc(_hoDStyle.lbl)+'</span>';
@@ -31260,12 +31260,20 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         sh+='</div>';
         // Inline communication trail (shown/hidden by badge click)
         if(_trailHtml) sh+=_trailHtml;
-        // Hidden decision comment box (preserved for submit collect)
+        // HO comment reference strip (read-only, shown when HO left a comment for this obs)
+        var _hoRefCmt=(hoRvData.obsDecisionComments||hoRvData.obsComments||{})[od.id]||'';
+        if(_hoRefCmt){
+          sh+='<div style="margin:0 0 4px 0;padding:4px 10px;background:#fdfaff;border-left:3px solid #6a3a8c;border-radius:3px">';
+          sh+='<span style="font-size:8.5px;font-weight:800;color:#6a3a8c;text-transform:uppercase;letter-spacing:.4px">HO Supervisor Comment: </span>';
+          sh+='<span style="font-size:11px;color:#3a1a5c;white-space:pre-wrap">'+esc(_hoRefCmt)+'</span>';
+          sh+='</div>';
+        }
+        // Decision comment box (for RO's own comment to auditor)
         var _decCurCmt=((_exObsDec[od.id]==='suggest'||_exObsDec[od.id]==='reject')&&(rvData.obsDecisionComments||{})[od.id])?((rvData.obsDecisionComments||{})[od.id]):'';
         var _decBoxBorder=_rA?'#c0392b':(_sA?'#c9962a':'#dee2e6');
         sh+='<div id="_sobDecCmtRow_'+od.safeId+'" style="display:'+((_sA||_rA)?'block':'none')+';margin:0 0 6px 0">';
         sh+='<div id="_sobDecCmtBox_'+od.safeId+'" style="padding:6px 10px;background:#fffdf5;border:1px solid '+_decBoxBorder+';border-radius:4px">';
-        sh+='<div style="font-size:9px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:3px">Reason / Comment (required for Suggest or Reject)</div>';
+        sh+='<div style="font-size:9px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:3px">Your Comment to Auditor (required for Suggest or Reject)</div>';
         sh+='<textarea id="_sobDecCmt_'+od.safeId+'" data-obsid="'+esc(od.id)+'" rows="2" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:3px;padding:4px 6px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical" placeholder="Explain what needs to change...">'+esc(_decCurCmt)+'</textarea>';
         sh+='</div></div>';
         sh+='</div>'; // close outer wrapper div for row+trail+cmtRow
