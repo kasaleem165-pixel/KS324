@@ -33781,10 +33781,28 @@ function _brSwRender(sessions, year, issuedIndex){
   var issuedPaths={};
   for(var ii=0;ii<issuedIndex.length;ii++) issuedPaths[issuedIndex[ii].path]=true;
 
+  // Region filter for auditors: get current user's assigned regions
+  var _swUser=_umGetCurrentUser?_umGetCurrentUser():null;
+  var _swRegions=(_swUser&&typeof _userRegions==='function')?_userRegions(_swUser):[];
+
+  // Helper: returns true if a branch code is in the user's allowed regions (or no region restriction)
+  function _swInRegion(branchCode){
+    if(!_swRegions.length) return true;
+    var bReg=_normaliseRegion(_branchRegionByCode(branchCode));
+    if(!bReg) return false;
+    for(var _swri=0;_swri<_swRegions.length;_swri++){
+      if(_swRegions[_swri]===bReg) return true;
+    }
+    return false;
+  }
+
   // Split into active (not issued) and issued (current year — for quick reference)
   var active=[];
   for(var si=0;si<sessions.length;si++){
-    if(!issuedPaths[sessions[si].path]) active.push(sessions[si]);
+    if(!issuedPaths[sessions[si].path]){
+      var _siBCode=(sessions[si].branchRaw||'').split('_')[0]||sessions[si].branchRaw;
+      if(_swInRegion(_siBCode)) active.push(sessions[si]);
+    }
   }
 
   // Current branch code
@@ -33827,13 +33845,18 @@ function _brSwRender(sessions, year, issuedIndex){
   }
 
   // ── Past / Issued reports ──
-  if(issuedIndex.length){
+  // Filter issued list by region
+  var filteredIssued=[];
+  for(var fi=0;fi<issuedIndex.length;fi++){
+    if(_swInRegion(issuedIndex[fi].brcode||'')) filteredIssued.push(issuedIndex[fi]);
+  }
+  if(filteredIssued.length){
     // Sort most recent first
-    var pastList=issuedIndex.slice();
+    var pastList=filteredIssued.slice();
     pastList.sort(function(a,b){ var ta=a.issuedAt||'',tb=b.issuedAt||''; return tb>ta?1:tb<ta?-1:0; });
     h+='<div style="margin-top:18px;border-top:2px solid #e0e6ef;padding-top:14px">'
       +'<div style="font-size:11.5px;color:#27ae60;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px">'
-      +'<span style="font-size:14px">&#10004;</span> PAST REPORTS &mdash; Issued ('+issuedIndex.length+' total across all years)'
+      +'<span style="font-size:14px">&#10004;</span> PAST REPORTS &mdash; Issued ('+filteredIssued.length+' total across all years)'
       +'</div>';
     for(var pi=0;pi<pastList.length;pi++){
       var pr=pastList[pi];
