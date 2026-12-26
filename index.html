@@ -35799,13 +35799,15 @@ function _csWriteNotification(cfg, targetSlug, sess){
 
 function _csCheckNotifications(cfg){
   // Guard: only run when a user is actively logged in
-  try{ var _suG=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); if(!_suG.name&&!_suG.username) return; }catch(e){ return; }
-  // Supplement missing cfg fields from session user if possible
-  if(!cfg.auditor){
-    try{ var _su=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); if(_su.name) cfg.auditor=_su.name; }catch(e){}
-  }
-  if(!cfg.token||!cfg.owner||!cfg.repo||!cfg.auditor) return;
-  var mySlug=_csAuditorSlug(cfg);
+  var _suG={};
+  try{ _suG=JSON.parse(sessionStorage.getItem('sa_current_user')||'{}'); }catch(e){}
+  if(!_suG.name&&!_suG.username) return;
+  if(!cfg.token||!cfg.owner||!cfg.repo) return;
+  // Always use logged-in named user's name first (handles single-machine multi-user setup)
+  // so Qasim on a shared machine gets slug 'qasim_sarfraz' even if Cloud Settings say 'Administrator'
+  var _notifName=_suG.name||cfg.auditor||'';
+  if(!_notifName) return;
+  var mySlug=_csAuditorSlug({auditor:_notifName});
   var path=_csNotifPath(mySlug);
   var url=_csRepoBase(cfg)+'/contents/'+path;
   var hdrs=_csHdrs(cfg);
