@@ -31066,18 +31066,61 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       h+='<div style="font-size:12px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_hoViewRoDat.supervisorComment)+'</div>';
       h+='</div>';
     }
+    // Build quick obs-number map for the RO panel (same logic as _supLabelMap below)
+    var _roPanelLabelMap={};
+    (function(){
+      var _rpSessOrd=(sessData.obsOrder)||{repeated:[],new:[]};
+      var _rpRepSet={};
+      (_rpSessOrd.repeated||[]).forEach(function(id){ _rpRepSet[id]=true; });
+      var _rpSelSet={}; obsList.forEach(function(o){ _rpSelSet[o.id]=true; });
+      var _rpRSel=[]; var _rpNSel=[]; var _rpInOrd={};
+      (_rpSessOrd.repeated||[]).concat(_rpSessOrd.new||[]).forEach(function(id){ _rpInOrd[id]=true; });
+      (_rpSessOrd.repeated||[]).forEach(function(id){ if(_rpSelSet[id]) _rpRSel.push(id); });
+      (_rpSessOrd.new||[]).forEach(function(id){ if(_rpSelSet[id]) _rpNSel.push(id); });
+      obsList.forEach(function(o){ if(!_rpInOrd[o.id]){ if(_rpRepSet[o.id]) _rpRSel.push(o.id); else _rpNSel.push(o.id); } });
+      var _rpPfx=0;
+      if(_rpRSel.length){ _rpPfx++; _rpRSel.forEach(function(id,j){ _roPanelLabelMap[id]=_rpPfx+'.'+(j+1); }); }
+      _rpPfx++; _rpNSel.forEach(function(id,j){ _roPanelLabelMap[id]=_rpPfx+'.'+(j+1); });
+    })();
     var _roDC2=_hoViewRoDat.obsDecisionComments||_hoViewRoDat.obsComments||{};
-    var _roDIds2=Object.keys(_roDC2);
+    var _roAudReplies=(replyData&&replyData.replies)||{};
+    // Build ordered list: sort by obs number, skip obs with no RO comment
+    var _roDIds2=[];
+    obsList.forEach(function(o){ if(_roDC2[o.id]) _roDIds2.push(o.id); });
+    // Also include any IDs in _roDC2 that are NOT in obsList (retired obs etc.)
+    Object.keys(_roDC2).forEach(function(id){
+      var found=false; for(var _qi=0;_qi<obsList.length;_qi++){if(obsList[_qi].id===id){found=true;break;}}
+      if(!found && _roDC2[id]) _roDIds2.push(id);
+    });
     if(_roDIds2.length){
-      h+='<div style="padding:8px 14px"><div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Per-Observation Comments</div>';
+      h+='<div style="padding:8px 14px">';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Observation-wise Comments &amp; Auditor Replies</div>';
       for(var _rdci=0;_rdci<_roDIds2.length;_rdci++){
         var _rdcId=_roDIds2[_rdci];
         var _rdcTxt=_roDC2[_rdcId]||'';
         if(!_rdcTxt) continue;
         var _rdcTitle=''; for(var _rdt=0;_rdt<obsList.length;_rdt++){if(obsList[_rdt].id===_rdcId){_rdcTitle=obsList[_rdt].title;break;}}
-        h+='<div style="margin-bottom:5px;padding:5px 8px;border:1px solid #c0d0e844;border-radius:4px;background:#f4f7fc">';
-        h+='<div style="font-size:10.5px;font-weight:700;color:#1a3a5c;margin-bottom:2px">'+esc(_rdcTitle||_rdcId)+'</div>';
-        h+='<div style="font-size:11px;color:#333;white-space:pre-wrap">'+esc(_rdcTxt)+'</div>';
+        var _rdcNum=_roPanelLabelMap[_rdcId]||'';
+        var _rdcAudReply=_roAudReplies[_rdcId]||'';
+        // Observation card wrapper
+        h+='<div style="margin-bottom:10px;border:1px solid #c0d0e8;border-radius:6px;overflow:hidden">';
+        // Obs title header
+        h+='<div style="background:#dce8f8;padding:5px 10px;border-bottom:1px solid #c0d0e8">';
+        if(_rdcNum) h+='<span style="font-size:11px;font-weight:800;color:#1a3a5c;margin-right:6px">'+esc(_rdcNum)+'</span>';
+        h+='<span style="font-size:11px;font-weight:700;color:#1a3a5c">'+esc(_rdcTitle||_rdcId)+'</span>';
+        h+='</div>';
+        // RO comment row
+        h+='<div style="padding:7px 10px;border-bottom:'+(_rdcAudReply?'1px solid #e0e8f0':'none')+';background:#f4f7fc">';
+        h+='<div style="font-size:9.5px;font-weight:800;color:#1a3a5c;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128203; RO Supervisor — '+esc(_roName2)+'</div>';
+        h+='<div style="font-size:11.5px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_rdcTxt)+'</div>';
+        h+='</div>';
+        // Auditor reply row (if any)
+        if(_rdcAudReply){
+          h+='<div style="padding:7px 10px;background:#f0faf4">';
+          h+='<div style="font-size:9.5px;font-weight:800;color:#1a6030;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#8629; Auditor Reply</div>';
+          h+='<div style="font-size:11.5px;color:#1a4030;white-space:pre-wrap;line-height:1.6">'+esc(_rdcAudReply)+'</div>';
+          h+='</div>';
+        }
         h+='</div>';
       }
       h+='</div>';
