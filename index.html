@@ -30975,6 +30975,7 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
         // the base file without preserving that field, clearing it every time RO submits.
         var _curRole=(_umGetCurrentUser()||{}).role||'';
         var _needHOFetch=(_isROSup(_curRole)||_curRole==='supervisor')&&reviewKey.slice(-3)!=='_ho';
+        var _needROFetch=(_curRole==='ho_supervisor')&&reviewKey.slice(-3)==='_ho';
         if(_needHOFetch){
           var _hoRvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'_ho.json';
           fetch(_hoRvUrl,{headers:_csHdrs(cfg)})
@@ -30985,7 +30986,21 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
             _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,hoRvData);
           })
           .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
+        } else if(_needROFetch){
+          // HO Supervisor: also fetch the base RO review to show RO's comments in the modal
+          var _roBaseKey=reviewKey.slice(0,-3);
+          var _roRvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+_roBaseKey+'.json';
+          fetch(_roRvUrl,{headers:_csHdrs(cfg)})
+          .then(function(rr){ return rr.ok?rr.json():null; })
+          .then(function(roFile){
+            var roRvData={};
+            if(roFile&&roFile.content){ try{ roRvData=JSON.parse(_csB64Dec(roFile.content.replace(/\s/g,''))); }catch(e){} }
+            window._supRoRvDataForHO=roRvData;
+            _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{});
+          })
+          .catch(function(){ window._supRoRvDataForHO={}; _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
         } else {
+          window._supRoRvDataForHO={};
           _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
         }
       })
@@ -31052,6 +31067,42 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
     h+='</div>';
   }
   h+='<div style="overflow-y:auto;padding:20px;flex:1">';
+  // RO Supervisor comments panel (shown to HO Supervisor so they can see what RO already reviewed)
+  var _hoViewRoDat=window._supRoRvDataForHO||{};
+  if(_brmIsHO2&&(_hoViewRoDat.supervisorComment||_hoViewRoDat.obsDecisionComments||_hoViewRoDat.obsComments)){
+    var _roName2=_hoViewRoDat.supervisorName||_hoViewRoDat.submittedBy||'RO Supervisor';
+    var _roDec2=_hoViewRoDat.status||'reviewed';
+    var _roDecLbls={'approved':'Approved','changes_requested':'Changes Requested','rejected':'Rejected'};
+    h+='<div style="margin-bottom:16px;border:2px solid #1a3a5c;border-radius:8px;overflow:hidden">';
+    h+='<div style="background:#e8f0fb;padding:8px 14px;border-bottom:1px solid #c0d0e8;display:flex;align-items:center;gap:10px">';
+    h+='<span style="font-size:12px;font-weight:800;color:#1a3a5c">&#128203; RO Supervisor\'s Review</span>';
+    h+='<span style="font-size:11px;font-weight:700;color:#1a3a5c">&mdash; '+esc(_roDecLbls[_roDec2]||_roDec2)+'</span>';
+    h+='<span style="font-size:10px;color:#888;margin-left:auto">'+esc(_roName2)+((_hoViewRoDat.reviewedAt)?' &middot; '+_supFmtDate(_hoViewRoDat.reviewedAt):'')+'</span>';
+    h+='</div>';
+    if(_hoViewRoDat.supervisorComment){
+      h+='<div style="padding:8px 14px;border-bottom:1px solid #e0e8f0">';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Overall Comment</div>';
+      h+='<div style="font-size:12px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_hoViewRoDat.supervisorComment)+'</div>';
+      h+='</div>';
+    }
+    var _roDC2=_hoViewRoDat.obsDecisionComments||_hoViewRoDat.obsComments||{};
+    var _roDIds2=Object.keys(_roDC2);
+    if(_roDIds2.length){
+      h+='<div style="padding:8px 14px"><div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Per-Observation Comments</div>';
+      for(var _rdci=0;_rdci<_roDIds2.length;_rdci++){
+        var _rdcId=_roDIds2[_rdci];
+        var _rdcTxt=_roDC2[_rdcId]||'';
+        if(!_rdcTxt) continue;
+        var _rdcTitle=''; for(var _rdt=0;_rdt<obsList.length;_rdt++){if(obsList[_rdt].id===_rdcId){_rdcTitle=obsList[_rdt].title;break;}}
+        h+='<div style="margin-bottom:5px;padding:5px 8px;border:1px solid #c0d0e844;border-radius:4px;background:#f4f7fc">';
+        h+='<div style="font-size:10.5px;font-weight:700;color:#1a3a5c;margin-bottom:2px">'+esc(_rdcTitle||_rdcId)+'</div>';
+        h+='<div style="font-size:11px;color:#333;white-space:pre-wrap">'+esc(_rdcTxt)+'</div>';
+        h+='</div>';
+      }
+      h+='</div>';
+    }
+    h+='</div>';
+  }
   // HO Supervisor feedback panel (shown to RO Supervisor after HO has reviewed)
   hoRvData=hoRvData||{};
   window._supCurrentHoRvData=hoRvData;
@@ -36030,6 +36081,7 @@ function _csCheckNotificationsQuiet(cfg){
   if(_suG.name) slugSet[_csAuditorSlug({auditor:_suG.name})]=true;
   if(cfg.auditor) slugSet[_csAuditorSlug(cfg)]=true;
   if(_suG.username&&_suG.username!==_suG.name) slugSet[_csAuditorSlug({auditor:_suG.username})]=true;
+  if((_suG.role||'')==='ho_supervisor') slugSet['ho_supervisor']=true;
   var slugs=Object.keys(slugSet);
   if(!slugs.length) return;
   var fetches=slugs.map(function(slug){
@@ -36078,6 +36130,7 @@ function _csCheckNotifications(cfg){
   if(_suG.name) slugSet[_csAuditorSlug({auditor:_suG.name})]=true;
   if(cfg.auditor) slugSet[_csAuditorSlug(cfg)]=true;
   if(_suG.username&&_suG.username!==_suG.name) slugSet[_csAuditorSlug({auditor:_suG.username})]=true;
+  if((_suG.role||'')==='ho_supervisor') slugSet['ho_supervisor']=true;
   var slugs=Object.keys(slugSet);
   if(!slugs.length) return;
 
