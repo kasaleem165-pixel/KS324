@@ -32345,9 +32345,11 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
           try{ _AT_saveTrailSnapshot(cfg,reviewKey,reviewData,_rp); }catch(e){}
         });
       }
-      // Notify auditor — amended message if this is an update
-      if(isUpdate) _supNotifyAuditorAmended(reviewData);
-      else _supNotifyAuditor(reviewData);
+      // Notify auditor — HO reviews route through RO only; auditor never notified directly by HO
+      if(reviewKey.slice(-3)!=='_ho'){
+        if(isUpdate) _supNotifyAuditorAmended(reviewData);
+        else _supNotifyAuditor(reviewData);
+      }
       // If HO review: also stamp the base {baseKey}.json so RO dashboard shows "HO Reviewed"
       if(reviewKey.slice(-3)==='_ho'){
         var _hoBaseKey=reviewKey.slice(0,-3);
@@ -32435,7 +32437,7 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
               try{ _AT_saveTrailSnapshot(cfg,reviewKey,reviewData2,_rp); }catch(e){}
             });
           }
-          if(isUpdate2) _supNotifyAuditorAmended(reviewData2); else _supNotifyAuditor(reviewData2);
+          if(reviewKey.slice(-3)!=='_ho'){ if(isUpdate2) _supNotifyAuditorAmended(reviewData2); else _supNotifyAuditor(reviewData2); }
           var modal=document.getElementById('_supReviewModal'); if(modal) modal.remove();
           var viewer=document.getElementById('_supViewer'); if(viewer) viewer.remove();
           toast(decision==='approved'?'Report Approved ✓ — Review Trail Saved':(isUpdate2?'Review updated ✓':'Review submitted ✓'));
