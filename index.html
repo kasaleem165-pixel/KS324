@@ -19726,31 +19726,20 @@ function _supShowReviewCommentPanel(rv, role, sha){
   window._supCurrentReviewData = rv;
   _supAcknowledgeReview(rv, sha);
 
-  // Async: fetch HO data then render merged per-obs cards (one card per obs, both supervisors' comments inside)
+  // Async: render per-obs cards (RO comments only — HO comments route through RO, never shown directly to auditor)
   (function(){
-    var cfg3=_csGetCfg();
-    var hoUrl=cfg3.token?(_csRepoBase(cfg3)+'/contents/'+_SUP_REVIEW_PATH+rv.reviewKey+'_ho.json'):null;
-    var hoPromise=hoUrl?fetch(hoUrl,{headers:_csHdrs(cfg3)}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;}):Promise.resolve(null);
-    hoPromise.then(function(hf){
-      var hv=null;
-      if(hf&&hf.content){ try{ hv=JSON.parse(_csB64Dec(hf.content.replace(/\s/g,''))); }catch(e){} }
-      var hoCmts=hv?(hv.obsDecisionComments||hv.obsComments||{}):{};
-      var hoOverall=hv?(hv.supervisorComment||''):'';
-      // Build unified obs list: union of RO obs keys + HO obs keys
+    // HO data deliberately NOT fetched here — HO → RO → Auditor chain; auditor never sees HO comments directly
+    var hoCmts={};
+    var hoOverall='';
+    Promise.resolve(null).then(function(){
+      // Build obs list from RO comments only
       var allIds={};
       Object.keys(_mergedObsCmts).forEach(function(id){ allIds[id]=true; });
-      Object.keys(hoCmts).forEach(function(id){ allIds[id]=true; });
       var allIdArr=Object.keys(allIds);
       var slot=document.getElementById('_obsCardsPnl');
       if(!slot) return;
       var cc='';
-      // HO overall comment banner (above obs cards) — purple header bar
-      if(hoOverall){
-        cc+='<div style="border:1px solid #d0b0f0;border-radius:5px;overflow:hidden;margin-bottom:10px">';
-        cc+='<div style="background:#6a3a8c;padding:3px 10px"><span style="font-size:10px;font-weight:800;color:#fff;letter-spacing:.4px">&#127963; HO Supervisor — Overall Comment</span></div>';
-        cc+='<div style="padding:7px 10px;font-size:11.5px;color:#3a1a5c;white-space:pre-wrap;line-height:1.5;background:#fdfaff">'+esc(hoOverall)+'</div>';
-        cc+='</div>';
-      }
+      // HO overall comment not shown to auditor — HO → RO → Auditor chain enforced
       if(allIdArr.length){
         cc+='<div style="font-size:10px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#128204; Click observation title to jump in report</div>';
       }
@@ -19782,15 +19771,7 @@ function _supShowReviewCommentPanel(rv, role, sha){
           cc+='<div style="padding:6px 10px;font-size:12px;color:#3a2200;line-height:1.5;white-space:pre-wrap;background:#fffbe6">'+esc(roCmt)+'</div>';
           cc+='</div>';
         }
-        // HO comment — purple header bar + body
-        if(hoCmt){
-          cc+='<div style="border-bottom:1px solid #d0b0f0">';
-          cc+='<div style="background:#6a3a8c;padding:3px 10px;display:flex;align-items:center;gap:5px">';
-          cc+='<span style="font-size:10px;font-weight:800;color:#fff;letter-spacing:.4px">&#127963; HO Supervisor — Comment</span>';
-          cc+='</div>';
-          cc+='<div style="padding:6px 10px;font-size:12px;color:#3a1a5c;line-height:1.5;white-space:pre-wrap;background:#fdfaff">'+esc(hoCmt)+'</div>';
-          cc+='</div>';
-        }
+        // HO comment not shown to auditor — HO → RO → Auditor chain enforced
         // Single reply textarea for auditor
         cc+='<div style="padding:7px 10px;background:#f0f8ff">';
         cc+='<div style="font-size:10px;font-weight:700;color:#1a6030;margin-bottom:4px">&#9998; Your Reply:</div>';
