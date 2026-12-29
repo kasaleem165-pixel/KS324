@@ -19726,24 +19726,25 @@ function _supShowReviewCommentPanel(rv, role, sha){
   window._supCurrentReviewData = rv;
   _supAcknowledgeReview(rv, sha);
 
-  // Async: render per-obs cards (RO comments only — HO comments route through RO, never shown directly to auditor)
+  // Async: render per-obs cards
+  // RO comments shown with amber label; HO comments shown with gold label "HO Supervisor (via RO)"
+  // Previous auditor reply shown as a read-only completed message, not pre-filled into the new textarea
   (function(){
-    // HO data deliberately NOT fetched here — HO → RO → Auditor chain; auditor never sees HO comments directly
-    var hoCmts={};
-    var hoOverall='';
+    var _hoRelayed=rv.hoRelayedObsCmts||{};
+    var _hoSupName=rv.hoSupervisorName||'HO Supervisor';
     Promise.resolve(null).then(function(){
-      // Build obs list from RO comments only
+      // Build obs list from RO comments AND HO relayed comments
       var allIds={};
       Object.keys(_mergedObsCmts).forEach(function(id){ allIds[id]=true; });
+      Object.keys(_hoRelayed).forEach(function(id){ if(_hoRelayed[id]) allIds[id]=true; });
       var allIdArr=Object.keys(allIds);
       var slot=document.getElementById('_obsCardsPnl');
       if(!slot) return;
       var cc='';
-      // HO overall comment not shown to auditor — HO → RO → Auditor chain enforced
       if(allIdArr.length){
         cc+='<div style="font-size:10px;font-weight:800;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#128204; Click observation title to jump in report</div>';
       }
-      allIdArr.forEach(function(id,idx){
+      allIdArr.forEach(function(id){
         var dbTitle=id;
         if(DB&&DB.observations){ for(var _di=0;_di<DB.observations.length;_di++){ if(DB.observations[_di].id===id){ dbTitle=DB.observations[_di].title||id; break; } } }
         if(dbTitle===id&&DB&&DB.customs){ for(var _ci=0;_ci<DB.customs.length;_ci++){ if(DB.customs[_ci].id===id){ dbTitle=DB.customs[_ci].title||id; break; } } }
@@ -19751,14 +19752,10 @@ function _supShowReviewCommentPanel(rv, role, sha){
         if(info.title===id) info.title=dbTitle;
         var numBadge=info.num?'<span style="background:#c9962a;color:#fff;font-size:10px;font-weight:800;padding:1px 7px;border-radius:8px;margin-right:6px;flex-shrink:0">Obs. '+esc(info.num)+'</span>':'';
         var roCmt=_mergedObsCmts[id]||'';
-        var hoCmt=hoCmts[id]||'';
-        var prevReply=(rv.auditorReplies&&rv.auditorReplies[id])||'';
-        // Card border: amber if RO only, purple if HO only, both colours if both
-        var cardBorder=roCmt&&hoCmt?'#8c6a3a':'';
-        var headerBg=roCmt&&hoCmt?'#fdf8ef':'#fffbe6';
+        var hoCmt=_hoRelayed[id]||'';
         cc+='<div style="border:1px solid #d0b87a;border-radius:6px;margin-bottom:10px;overflow:hidden">';
         // Title row
-        cc+='<div style="background:'+headerBg+';padding:6px 10px;display:flex;align-items:center;border-bottom:1px solid #f5e090;gap:6px">';
+        cc+='<div style="background:#fffbe6;padding:6px 10px;display:flex;align-items:center;border-bottom:1px solid #f5e090;gap:6px">';
         cc+=numBadge;
         cc+='<span onclick="_supJumpToObs(\''+esc(info.anchorId)+'\',\''+esc(id)+'\')" style="font-size:11px;font-weight:700;color:#7a5500;flex:1;cursor:pointer;text-decoration:underline;text-underline-offset:2px">'+esc(info.title)+'</span>';
         cc+='</div>';
@@ -19771,11 +19768,21 @@ function _supShowReviewCommentPanel(rv, role, sha){
           cc+='<div style="padding:6px 10px;font-size:12px;color:#3a2200;line-height:1.5;white-space:pre-wrap;background:#fffbe6">'+esc(roCmt)+'</div>';
           cc+='</div>';
         }
-        // HO comment not shown to auditor — HO → RO → Auditor chain enforced
-        // Single reply textarea for auditor
+        // Placeholder for previous auditor reply — filled by async fetch below
+        cc+='<div id="_prevReplyBlock_'+esc(id)+'"></div>';
+        // HO Supervisor relayed comment (via RO) — gold bar, clearly attributed
+        if(hoCmt){
+          cc+='<div style="border-top:1px solid #e8d070;border-bottom:1px solid #e8d070">';
+          cc+='<div style="background:#c9962a;padding:3px 10px;display:flex;align-items:center;gap:5px">';
+          cc+='<span style="font-size:10px;font-weight:800;color:#fff;letter-spacing:.4px">&#127959; '+esc(_hoSupName)+' (HO Supervisor — via RO)</span>';
+          cc+='</div>';
+          cc+='<div style="padding:6px 10px;font-size:12px;color:#3a1800;line-height:1.5;white-space:pre-wrap;background:#fdf5e0">'+esc(hoCmt)+'</div>';
+          cc+='</div>';
+        }
+        // Reply textarea for auditor (always empty — previous reply shown as read-only block above)
         cc+='<div style="padding:7px 10px;background:#f0f8ff">';
         cc+='<div style="font-size:10px;font-weight:700;color:#1a6030;margin-bottom:4px">&#9998; Your Reply:</div>';
-        cc+='<textarea id="_audReply_'+esc(id)+'" rows="2" placeholder="Type your reply..." style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid #90c0e0;border-radius:4px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical;color:#1a3a5c">'+esc(prevReply)+'</textarea>';
+        cc+='<textarea id="_audReply_'+esc(id)+'" rows="2" placeholder="Type your reply..." style="width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid #90c0e0;border-radius:4px;font-size:11.5px;font-family:Inter,sans-serif;resize:vertical;color:#1a3a5c"></textarea>';
         cc+='</div>';
         cc+='</div>';
       });
@@ -19783,7 +19790,7 @@ function _supShowReviewCommentPanel(rv, role, sha){
     });
   })();
 
-  // Async: pre-load any previously submitted replies so textareas are pre-filled
+  // Async: load previously submitted replies — show as read-only "Previous reply" blocks (not in textarea)
   (function(){
     var cfg2=_csGetCfg();
     if(!cfg2.token||!cfg2.owner||!cfg2.repo) return;
@@ -19794,11 +19801,25 @@ function _supShowReviewCommentPanel(rv, role, sha){
       if(!f||!f.content) return;
       var rd; try{ rd=JSON.parse(_csB64Dec(f.content.replace(/\s/g,''))); }catch(e){ return; }
       var reps=rd.replies||{};
+      var audName=rd.repliedBy||rd.auditorName||'Auditor';
+      var audDate=rd.repliedAt?_supFmtDate(rd.repliedAt):'';
       Object.keys(reps).forEach(function(id){
-        var ta;
-        if(id==='_overall'){ ta=document.getElementById('_audReply__overall'); }
-        else { ta=document.getElementById('_audReply_'+id); }
-        if(ta&&reps[id]) ta.value=reps[id];
+        if(id==='_overall'){
+          var ta=document.getElementById('_audReply__overall');
+          if(ta&&reps[id]) ta.value=reps[id];
+          return;
+        }
+        if(!reps[id]) return;
+        var block=document.getElementById('_prevReplyBlock_'+id);
+        if(!block) return;
+        var byLine=audName+(audDate?' &nbsp;·&nbsp; '+audDate:'');
+        block.innerHTML='<div style="border-top:1px solid #c8e8c8;border-bottom:1px solid #c8e8c8">'
+          +'<div style="background:#27ae60;padding:3px 10px;display:flex;align-items:center;gap:5px">'
+          +'<span style="font-size:10px;font-weight:800;color:#fff;letter-spacing:.4px">&#10003; Auditor Reply (Previous Round)</span>'
+          +'<span style="font-size:9px;color:rgba(255,255,255,.8);margin-left:auto">'+byLine+'</span>'
+          +'</div>'
+          +'<div style="padding:6px 10px;font-size:11.5px;color:#1a3a2a;line-height:1.5;white-space:pre-wrap;background:#f0fbf4;font-style:italic">'+esc(reps[id])+'</div>'
+          +'</div>';
       });
     }).catch(function(){});
   })();
@@ -32136,28 +32157,21 @@ function _supDoAcceptHO(){
   _supSelectDecision('changes_requested');
   var cmtEl=document.getElementById('_supReviewComment');
   if(cmtEl) cmtEl.value=merged;
-  // Pre-fill per-obs HO decisions and comments into the modal rows so they reach the auditor
+  // Store HO per-obs comments separately — they go into hoRelayedObsCmts in the submission
+  // so the auditor's panel can display them with explicit HO attribution.
+  // We deliberately do NOT pre-fill RO's comment textareas with HO text — the auditor
+  // must see clearly which comment came from RO and which from HO (via RO).
   var hoObsDec=hoRv.obsDecisions||{};
   var hoObsCmt=hoRv.obsDecisionComments||{};
+  window._supHORelayedCmts=hoObsCmt;
   var _hoDecIds=Object.keys(hoObsDec);
   for(var _hdi=0;_hdi<_hoDecIds.length;_hdi++){
     var _hObsId=_hoDecIds[_hdi];
     var _hDec=hoObsDec[_hObsId]||'';
-    var _hCmt=hoObsCmt[_hObsId]||'';
     var _hSafe=_hObsId.replace(/[^a-zA-Z0-9]/g,'_');
     // Set decision (only if not already set by RO — do not overwrite RO's own decision)
     var _curDec=(window._supObsDecisions||{})[_hObsId]||'';
     if(!_curDec&&_hDec) _supSetObsDec(_hSafe,_hDec,_hObsId);
-    // Pre-fill comment textarea (only if empty)
-    if(_hCmt){
-      var _cmtTa=document.getElementById('_sobDecCmt_'+_hSafe);
-      if(_cmtTa&&!_cmtTa.value.trim()){
-        _cmtTa.value='['+hoName+'] '+_hCmt;
-        // Ensure the comment row is visible
-        var _cmtRow=document.getElementById('_sobDecCmtRow_'+_hSafe);
-        if(_cmtRow) _cmtRow.style.display='block';
-      }
-    }
   }
   // Close action panel
   var panel=document.getElementById('_supHOActionPanel');
@@ -32169,7 +32183,7 @@ function _supDoAcceptHO(){
     submitBtn.style.outline='3px solid #27ae60';
     setTimeout(function(){ if(submitBtn) submitBtn.style.outline=''; },2500);
   }
-  toast('Form pre-filled with HO comments. Review per-obs rows below, then click Submit to Auditor.');
+  toast('HO decisions applied. Add your own per-obs comments if needed, then click Submit to Auditor.');
 }
 
 // --- HO Disagree: RO responds back to HO ---
@@ -32343,7 +32357,8 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
       roSupNotifSlug: prevData.roSupNotifSlug||'',
       hoReviewedAt: prevData.hoReviewedAt||'',
       hoDecision: prevData.hoDecision||'',
-      hoSupervisorName: prevData.hoSupervisorName||''
+      hoSupervisorName: prevData.hoSupervisorName||'',
+      hoRelayedObsCmts: window._supHORelayedCmts||{}
     };
     var isUpdate=history.length>0;
     var body={message:'[BRAINS] '+(isUpdate?'Review updated':'Review')+': '+reviewKey,content:_csB64Enc(JSON.stringify(reviewData,null,2))};
