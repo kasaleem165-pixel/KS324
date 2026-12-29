@@ -30920,6 +30920,9 @@ function _supOpenReview(reviewKey){
 }
 
 function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
+  // Clear HO relayed comments from any previous review — prevents stale data leaking
+  // into this review's submission if _supDoAcceptHO is never called here
+  window._supHORelayedCmts={};
   if(!sessionPath){ _supBuildReviewModal(reviewKey,rvData,[],{},{},[]); return; }
   fetch(_csRepoBase(cfg)+'/contents/'+sessionPath,{headers:_csHdrs(cfg)})
   .then(function(r){ return r.ok?r.json():null; })
@@ -32040,7 +32043,24 @@ function _supSendAuditorReply(){
     var taId=ta.id.replace('_audReply_','');
     replies[taId]=ta.value.trim();
   }
-  if(!Object.keys(replies).length){ toast('Please type at least one reply before submitting.'); return; }
+  // If auditor typed nothing new, check if there is a previous round reply shown as read-only
+  // (fetched from _reply.json and displayed as green block). Allow those to pass through
+  // so the auditor can acknowledge new comments without having to retype the old reply.
+  if(!Object.keys(replies).length){
+    // Try to read the previous replies from the green read-only blocks (data stored on elements)
+    var _prevBlocks=document.querySelectorAll('[id^="_prevReplyBlock_"]');
+    var _foundPrev=false;
+    for(var _pbi=0;_pbi<_prevBlocks.length;_pbi++){
+      var _pb=_prevBlocks[_pbi];
+      var _pbId=_pb.id.replace('_prevReplyBlock_','');
+      var _pbBody=_pb.querySelector('div[style*="background:#f0fbf4"]');
+      if(_pbBody&&_pbBody.textContent&&_pbBody.textContent.trim()){
+        replies[_pbId]=_pbBody.textContent.trim();
+        _foundPrev=true;
+      }
+    }
+    if(!_foundPrev){ toast('Please type at least one reply before submitting.'); return; }
+  }
   // Save reply to _reviews/{reviewKey}_reply.json
   var replyKey=rv.reviewKey+'_reply';
   var replyPath=_SUP_REVIEW_PATH+replyKey+'.json';
