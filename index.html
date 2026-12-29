@@ -31084,17 +31084,19 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
     })();
     var _roDC2=_hoViewRoDat.obsDecisionComments||_hoViewRoDat.obsComments||{};
     var _roAudReplies=(replyData&&replyData.replies)||{};
-    // Build ordered list: sort by obs number, skip obs with no RO comment
+    var _roReviewedAt=_hoViewRoDat.reviewedAt?_supFmtDate(_hoViewRoDat.reviewedAt):'';
+    var _audName=(replyData&&(replyData.repliedBy||replyData.auditorName))||'Auditor';
+    var _audRepliedAt=(replyData&&replyData.repliedAt)?_supFmtDate(replyData.repliedAt):'';
+    // Build ordered list in report sequence; retired/unlisted obs appended at end
     var _roDIds2=[];
     obsList.forEach(function(o){ if(_roDC2[o.id]) _roDIds2.push(o.id); });
-    // Also include any IDs in _roDC2 that are NOT in obsList (retired obs etc.)
     Object.keys(_roDC2).forEach(function(id){
       var found=false; for(var _qi=0;_qi<obsList.length;_qi++){if(obsList[_qi].id===id){found=true;break;}}
-      if(!found && _roDC2[id]) _roDIds2.push(id);
+      if(!found&&_roDC2[id]) _roDIds2.push(id);
     });
     if(_roDIds2.length){
       h+='<div style="padding:8px 14px">';
-      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Observation-wise Comments &amp; Auditor Replies</div>';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Comment Thread — Per Observation</div>';
       for(var _rdci=0;_rdci<_roDIds2.length;_rdci++){
         var _rdcId=_roDIds2[_rdci];
         var _rdcTxt=_roDC2[_rdcId]||'';
@@ -31102,26 +31104,41 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         var _rdcTitle=''; for(var _rdt=0;_rdt<obsList.length;_rdt++){if(obsList[_rdt].id===_rdcId){_rdcTitle=obsList[_rdt].title;break;}}
         var _rdcNum=_roPanelLabelMap[_rdcId]||'';
         var _rdcAudReply=_roAudReplies[_rdcId]||'';
-        // Observation card wrapper
-        h+='<div style="margin-bottom:10px;border:1px solid #c0d0e8;border-radius:6px;overflow:hidden">';
-        // Obs title header
-        h+='<div style="background:#dce8f8;padding:5px 10px;border-bottom:1px solid #c0d0e8">';
-        if(_rdcNum) h+='<span style="font-size:11px;font-weight:800;color:#1a3a5c;margin-right:6px">'+esc(_rdcNum)+'</span>';
-        h+='<span style="font-size:11px;font-weight:700;color:#1a3a5c">'+esc(_rdcTitle||_rdcId)+'</span>';
+        // Observation card
+        h+='<div style="margin-bottom:12px;border:1px solid #b8cce4;border-radius:7px;overflow:hidden">';
+        // Obs title header — navy
+        h+='<div style="background:#1a3a5c;padding:6px 12px;display:flex;align-items:center;gap:8px">';
+        if(_rdcNum) h+='<span style="font-size:11px;font-weight:800;color:#c8d8f0;background:rgba(255,255,255,.15);padding:1px 7px;border-radius:10px">'+esc(_rdcNum)+'</span>';
+        h+='<span style="font-size:11.5px;font-weight:700;color:#fff">'+esc(_rdcTitle||_rdcId)+'</span>';
         h+='</div>';
-        // RO comment row
-        h+='<div style="padding:7px 10px;border-bottom:'+(_rdcAudReply?'1px solid #e0e8f0':'none')+';background:#f4f7fc">';
-        h+='<div style="font-size:9.5px;font-weight:800;color:#1a3a5c;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#128203; RO Supervisor — '+esc(_roName2)+'</div>';
-        h+='<div style="font-size:11.5px;color:#2a3a50;white-space:pre-wrap;line-height:1.6">'+esc(_rdcTxt)+'</div>';
+        // Thread body
+        h+='<div style="padding:10px 12px;background:#f8fafd;display:flex;flex-direction:column;gap:8px">';
+        // ── RO message (flush left, navy stripe)
+        h+='<div style="display:flex;gap:0">';
+        h+='<div style="width:4px;min-width:4px;background:#1a3a5c;border-radius:3px;margin-right:10px"></div>';
+        h+='<div style="flex:1;background:#eaf1fb;border:1px solid #c8d8ec;border-radius:5px;padding:7px 10px">';
+        h+='<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">';
+        h+='<span style="font-size:10px;font-weight:800;color:#1a3a5c;background:#d0e0f4;padding:1px 7px;border-radius:10px">RO Supervisor</span>';
+        h+='<span style="font-size:10px;color:#1a3a5c;font-weight:600">'+esc(_roName2)+'</span>';
+        if(_roReviewedAt) h+='<span style="font-size:9.5px;color:#888;margin-left:auto">'+esc(_roReviewedAt)+'</span>';
         h+='</div>';
-        // Auditor reply row (if any)
+        h+='<div style="font-size:11.5px;color:#1a2a40;white-space:pre-wrap;line-height:1.65">'+esc(_rdcTxt)+'</div>';
+        h+='</div></div>';
+        // ── Auditor reply (indented, green stripe) — only if present
         if(_rdcAudReply){
-          h+='<div style="padding:7px 10px;background:#f0faf4">';
-          h+='<div style="font-size:9.5px;font-weight:800;color:#1a6030;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">&#8629; Auditor Reply</div>';
-          h+='<div style="font-size:11.5px;color:#1a4030;white-space:pre-wrap;line-height:1.6">'+esc(_rdcAudReply)+'</div>';
+          h+='<div style="display:flex;gap:0;padding-left:20px">';
+          h+='<div style="width:4px;min-width:4px;background:#1a6030;border-radius:3px;margin-right:10px"></div>';
+          h+='<div style="flex:1;background:#edfaf3;border:1px solid #a9dfbf;border-radius:5px;padding:7px 10px">';
+          h+='<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">';
+          h+='<span style="font-size:10px;font-weight:800;color:#1a6030;background:#d0f0df;padding:1px 7px;border-radius:10px">Auditor</span>';
+          h+='<span style="font-size:10px;color:#1a4030;font-weight:600">'+esc(_audName)+'</span>';
+          if(_audRepliedAt) h+='<span style="font-size:9.5px;color:#888;margin-left:auto">'+esc(_audRepliedAt)+'</span>';
           h+='</div>';
+          h+='<div style="font-size:11.5px;color:#0f2a1a;white-space:pre-wrap;line-height:1.65">'+esc(_rdcAudReply)+'</div>';
+          h+='</div></div>';
         }
-        h+='</div>';
+        h+='</div>'; // thread body
+        h+='</div>'; // obs card
       }
       h+='</div>';
     }
