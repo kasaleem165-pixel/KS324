@@ -31065,18 +31065,27 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
           })
           .catch(function(){ _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
         } else if(_needROFetch){
-          // HO Supervisor: also fetch the base RO review to show RO's comments in the modal
+          // HO Supervisor: fetch base RO review + RO-auditor reply JSON
           var _roBaseKey=reviewKey.slice(0,-3);
           var _roRvUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+_roBaseKey+'.json';
+          var _roReplyUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+_roBaseKey+'_reply.json';
           fetch(_roRvUrl,{headers:_csHdrs(cfg)})
           .then(function(rr){ return rr.ok?rr.json():null; })
           .then(function(roFile){
             var roRvData={};
             if(roFile&&roFile.content){ try{ roRvData=JSON.parse(_csB64Dec(roFile.content.replace(/\s/g,''))); }catch(e){} }
             window._supRoRvDataForHO=roRvData;
-            _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{});
+            // Also fetch the RO-auditor reply so HO can see the full communication thread in detail overlay
+            fetch(_roReplyUrl,{headers:_csHdrs(cfg)})
+            .then(function(rpr){ return rpr.ok?rpr.json():null; })
+            .then(function(roReplyFile){
+              window._supRoAudReplyForHO={};
+              if(roReplyFile&&roReplyFile.content){ try{ window._supRoAudReplyForHO=JSON.parse(_csB64Dec(roReplyFile.content.replace(/\s/g,''))); }catch(e){} }
+              _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{});
+            })
+            .catch(function(){ window._supRoAudReplyForHO={}; _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
           })
-          .catch(function(){ window._supRoRvDataForHO={}; _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
+          .catch(function(){ window._supRoRvDataForHO={}; window._supRoAudReplyForHO={}; _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug,{}); });
         } else {
           window._supRoRvDataForHO={};
           _supBuildReviewModal(reviewKey,rvData,obsList,replyData,sessData,props,audSlug);
@@ -31227,7 +31236,10 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
     });
     if(_roDIds2.length){
       h+='<div style="padding:8px 14px">';
-      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Comment Thread — Per Observation</div>';
+      h+='<div style="font-size:10px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px">Comment Thread — Per Observation <span style="font-weight:400;text-transform:none;font-size:9.5px;color:#888">(click any observation to view full detail)</span></div>';
+      // Build id→idx map so clicking a header opens the correct detail overlay
+      var _rdcIdxMap={};
+      (window._supReviewObs||[]).forEach(function(o,i){ _rdcIdxMap[o.id]=i; });
       for(var _rdci=0;_rdci<_roDIds2.length;_rdci++){
         var _rdcId=_roDIds2[_rdci];
         var _rdcTxt=_roDC2[_rdcId]||'';
@@ -31235,12 +31247,16 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
         var _rdcTitle=''; for(var _rdt=0;_rdt<obsList.length;_rdt++){if(obsList[_rdt].id===_rdcId){_rdcTitle=obsList[_rdt].title;break;}}
         var _rdcNum=_roPanelLabelMap[_rdcId]||'';
         var _rdcAudReply=_roAudReplies[_rdcId]||'';
+        var _rdcDetIdx=(_rdcIdxMap[_rdcId]!==undefined)?_rdcIdxMap[_rdcId]:-1;
         // Observation card
         h+='<div style="margin-bottom:12px;border:1px solid #b8cce4;border-radius:7px;overflow:hidden">';
-        // Obs title header — navy
-        h+='<div style="background:#1a3a5c;padding:6px 12px;display:flex;align-items:center;gap:8px">';
+        // Obs title header — navy, clickable to open full detail overlay
+        var _rdcClickable=_rdcDetIdx>=0?'cursor:pointer':'';
+        var _rdcOnclick=_rdcDetIdx>=0?' onclick="_supShowObsDetail('+_rdcDetIdx+')"':'';
+        h+='<div style="background:#1a3a5c;padding:6px 12px;display:flex;align-items:center;gap:8px;'+_rdcClickable+'" title="Click to view full observation detail"'+_rdcOnclick+'>';
         if(_rdcNum) h+='<span style="font-size:11px;font-weight:800;color:#c8d8f0;background:rgba(255,255,255,.15);padding:1px 7px;border-radius:10px">'+esc(_rdcNum)+'</span>';
-        h+='<span style="font-size:11.5px;font-weight:700;color:#fff">'+esc(_rdcTitle||_rdcId)+'</span>';
+        h+='<span style="font-size:11.5px;font-weight:700;color:#fff;flex:1">'+esc(_rdcTitle||_rdcId)+'</span>';
+        if(_rdcDetIdx>=0) h+='<span style="font-size:10px;color:rgba(255,255,255,.6);flex-shrink:0">View Detail &#8599;</span>';
         h+='</div>';
         // Thread body
         h+='<div style="padding:10px 12px;background:#f8fafd;display:flex;flex-direction:column;gap:8px">';
@@ -32029,6 +32045,35 @@ function _supShowObsDetail(idx){
   else if(od.annexLabel){ dh+=_lbl('Annexure'); dh+='<div style="font-size:11px;color:#555;margin-bottom:10px">'+esc(od.annexLabel)+'</div>'; }
   if(od.prevObs){ dh+=_lbl('Your previous comment','#7a5500'); dh+=_box(od.prevObs,'#fffbe6','#c9962a'); }
   if(od.audReply){ dh+=_lbl(esc(od.auditorRepliedBy)+' reply','#1a6030'); dh+=_box(od.audReply,'#e8f8ee','#1a6030'); }
+  // For HO Supervisor: show RO comment + auditor reply to RO so HO can see the full communication thread
+  var _curRoleForDet=((_umGetCurrentUser()||{}).role||'');
+  if(_curRoleForDet==='ho_supervisor'){
+    var _roRvFH=window._supRoRvDataForHO||{};
+    var _roAudRep=window._supRoAudReplyForHO||{};
+    var _roObsCmt=(_roRvFH.obsDecisionComments||_roRvFH.obsComments||{})[od.id]||'';
+    var _roAudRepy=(_roAudRep.replies||{})[od.id]||'';
+    if(_roObsCmt||_roAudRepy){
+      dh+='<div style="border-top:1px solid #c8d8ea;padding-top:10px;margin-top:4px;margin-bottom:10px">';
+      dh+='<div style="font-size:9.5px;font-weight:700;color:#1a3a5c;text-transform:uppercase;letter-spacing:.5px;margin-bottom:7px">&#128203; RO Supervisor — Communication Thread</div>';
+      if(_roObsCmt){
+        dh+='<div style="display:flex;gap:0;margin-bottom:7px">';
+        dh+='<div style="width:4px;min-width:4px;background:#1a3a5c;border-radius:3px;margin-right:10px"></div>';
+        dh+='<div style="flex:1;background:#eaf1fb;border:1px solid #c8d8ec;border-radius:5px;padding:7px 10px">';
+        dh+='<div style="font-size:9.5px;font-weight:800;color:#1a3a5c;margin-bottom:4px">RO Supervisor\'s Comment</div>';
+        dh+='<div style="font-size:11.5px;color:#1a2a40;white-space:pre-wrap;line-height:1.65">'+esc(_roObsCmt)+'</div>';
+        dh+='</div></div>';
+      }
+      if(_roAudRepy){
+        dh+='<div style="display:flex;gap:0;padding-left:20px;margin-bottom:4px">';
+        dh+='<div style="width:4px;min-width:4px;background:#1a6030;border-radius:3px;margin-right:10px"></div>';
+        dh+='<div style="flex:1;background:#edfaf3;border:1px solid #a9dfbf;border-radius:5px;padding:7px 10px">';
+        dh+='<div style="font-size:9.5px;font-weight:800;color:#1a6030;margin-bottom:4px">Auditor\'s Reply to RO</div>';
+        dh+='<div style="font-size:11.5px;color:#0f2a1a;white-space:pre-wrap;line-height:1.65">'+esc(_roAudRepy)+'</div>';
+        dh+='</div></div>';
+      }
+      dh+='</div>';
+    }
+  }
   // Per-obs review trail — previous rounds for this observation
   var _obsTrailHtml=(function(){
     var rv2=window._supCurrentReviewData||{};
