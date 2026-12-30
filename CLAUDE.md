@@ -698,6 +698,126 @@ RISK_BG     = {high:"#fdecea", mh:"#fef3e2", lm:"#eaf4fb", low:"#e9f7ef"}
 
 ---
 
+## Stability Baseline — Supervisor Review System (Dec 2026)
+
+> **Purpose**: This section is the security circle for the supervisor review workflow. Before touching ANY function listed here, read this section in full. Any change that breaks an invariant listed below is a regression — fix it before reporting done.
+
+### Confirmed Working — Round 1 (Review Modal `_supBuildReviewModal`)
+
+#### Summary row per obs (`_renderObsSection`)
+| Element | Where rendered | Key variable |
+|---|---|---|
+| Obs number badge | Line ~31522 | `od.rptLabel` |
+| Title (truncated) | Line ~31524 | `od.title` |
+| "Auditor Amended" amber badge | Line ~31525 | `od.isAmended` |
+| Communication trail badge (green=replied / amber=commented) | Line ~31526 | `od.audReply`, `od.prevObs` |
+| **Sensitivity badge** (colour-coded) | Line ~31528 | `od.sensVal` from `_sdSens` |
+| **COSO badge** (blue pill) | Line ~31529 | `od.cosoComp` from `_sdCoso` |
+| A / Suggest / Reject buttons | Lines ~31531–31535 | `window._supObsDecisions` |
+| Detail button | Line ~31538 | opens `_supShowObsDetail(od.idx)` |
+
+#### Detail overlay per obs (`_supShowObsDetail`)
+All of the following are confirmed present and must remain so:
+- Sensitivity + COSO (labelled badges)
+- Branch Head / Auditee Response (`od.bhResp` from `_sdBH`)
+- RO Auditee Response (`od.roResp` from `_sdRO`)
+- HO Auditee Response (`od.hoResp` from `_sdHO`)
+- Annexure (linked from `_sdAnnexures` via `linkedObs` scan, fallback to `_sdAnnexMap`)
+- Branch notes, supervisor previous comment, auditor reply trail
+
+#### Amended filter (`_supToggleAmendedFilter` + `_supObsFilter`)
+- `_supAmendFilterOn` = module-level boolean
+- Each row wrapper has `data-amended="1|0"` attribute
+- **CRITICAL**: `_supObsFilter` combines BOTH conditions with `&&`:
+  ```javascript
+  var match = (!q || key.indexOf(q) >= 0) && (!_supAmendFilterOn || isAmended);
+  ```
+  Breaking this `&&` causes non-amended rows to reappear when searching while filter is on.
+
+#### Read-only guard
+- `window._supReviewReadOnly` must be checked at the top of every write path
+- `_supBulkApprove` has the guard: `if(window._supReviewReadOnly) return;`
+- Never remove this guard or add a bulk-write path without it
+
+#### `_supFindUndecided` — skip hidden rows
+```javascript
+var _frow = _fcard ? _fcard.closest('._sup-obs-row') : null;
+if (_frow && _frow.style.display === 'none') continue;
+```
+Must stay — without it, "Find undecided" button does nothing when amended filter is on.
+
+#### Per-obs A/S/R buttons always visible
+- `var showFull = true;` — NEVER revert to `showFull = (existingDecision !== 'approved')`
+- In `_supApplyDecision`: all three paths (approved / changes_requested / rejected) must set `obsCommentSection.style.display = 'block'`
+
+---
+
+### Confirmed Working — Round 2 (Auditor Replies Overlay `_supViewAuditorReply`)
+
+#### Data fetched
+1. `{reviewKey}_reply.json` → auditor's replies (`rd.replies`, `rd.repliedBy`, `rd.repliedAt`)
+2. `{reviewKey}.json` → review data (`rvd`) with `obsDecisionComments`, `obsComments`, `supervisorComment`
+3. `{reviewKey}.json → rvd.sessionPath` → full session JSON (`sd`) for obs lookup + all maps
+
+#### Maps read from session (`sd`)
+| Map | Variable | Used for |
+|---|---|---|
+| `sd.respBHMap` | `respBHLk` | Auditee (Branch Head) response per obs |
+| `sd.annexMap` | `annexLk` | Annexure letter per obs |
+| `sd.annexures` | `annexList` | Annexure description lookup |
+| `sd.sensitivityMap` | `sensLk` | Sensitivity badge on obs header |
+| `sd.cosoMap` | `cosoLk` | COSO badge on obs header |
+
+#### Per-obs card layout (top → bottom)
+1. Dark-green header: obs label + **sensitivity badge** + **COSO badge** + "Show Obs ▾" button
+2. Collapsible: observation text + recommendation (hidden by default)
+3. **Auditee Response** (blue box) — `respBHLk[id]`
+4. **Annexure** (purple line) — `annexLk[id]` + description from `annexList`
+5. **Your Comment (Round 1)** (yellow box) — `obsDecCmts[id] || obsComments[id]`
+6. **Auditor's Reply** (green box) — `rd.replies[id]`
+
+#### `_buildReplyOverlay` function signature (7 params — do not reduce)
+```javascript
+function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList, sensLk, cosoLk)
+```
+
+#### Supervisor comment source — CRITICAL
+```javascript
+var obsDecCmts = rvd.obsDecisionComments || {};  // new modal system (Dec 2026+)
+var obsComments = rvd.obsComments || {};          // legacy system
+// ...
+var supComment = isOverall ? supOverall : (obsDecCmts[id] || obsComments[id] || '');
+```
+**Never read only `obsComments`** — the redesigned review modal saves to `obsDecisionComments`. Reading only `obsComments` causes round-1 supervisor comments to be invisible in the overlay.
+
+---
+
+### Confirmed Working — Branch Progress (`_supRenderProgress`)
+
+| `rv.status` value | Badge shown |
+|---|---|
+| `undefined` or `''` | ✎ In Progress (blue) |
+| `'pending'` / `'changes_requested'` / `'rejected'` / etc. | Colour-coded status badge |
+| Has `rv.hoReviewedAt` | HO reviewed badge |
+
+Applies to both RO Supervisor and HO Supervisor (shared function). Supervisors cannot open In Progress branches (no review data exists).
+
+---
+
+### Key `sessData` fields passed to `_supBuildReviewModal`
+```javascript
+sessData = {
+  sensitivityMap, cosoMap,
+  respBHMap, respSectROMap, respSectHOMap,
+  annexMap, annexures,
+  obsEdits, obsNotesMap,
+  obsOrder
+}
+```
+If any of these are missing from `sessData`, the corresponding information silently disappears from the review modal. Always confirm `sessData` is built from the full session JSON before passing.
+
+---
+
 ## Change Log
 
 | Date | File(s) | Change | Details |
