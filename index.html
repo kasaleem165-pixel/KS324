@@ -28244,8 +28244,9 @@ function _supViewAuditorReply(reviewKey, branchLabel){
     var el=document.createElement('div');
     el.id='_supReplyViewOverlay';
     el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99995;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
-    function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList){
+    function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList, sensLk, cosoLk){
       respBHLk=respBHLk||{}; annexLk=annexLk||{}; annexList=annexList||[];
+      sensLk=sensLk||{}; cosoLk=cosoLk||{};
       var replies=rd.replies;
       var hasPerObsReplies=Object.keys(replies).some(function(k){return k!=='_overall'&&replies[k];});
       var rKeys=ordIds.length?ordIds.filter(function(k){return replies[k];}):Object.keys(replies).filter(function(k){return k!=='_overall';});
@@ -28283,6 +28284,12 @@ function _supViewAuditorReply(reviewKey, branchLabel){
         // Header with obs number + expand toggle
         h+='<div style="background:'+(isOverall?'#e8f8ee':'#1a6030')+';padding:6px 12px;display:flex;align-items:center;gap:8px">';
         h+='<span style="font-size:11px;font-weight:800;color:'+(isOverall?'#1a6030':'#fff')+';flex:1">'+label+'</span>';
+        if(!isOverall){
+          var _sens=sensLk[id]||''; var _coso=cosoLk[id]||'';
+          var _sensColor={'High':'#c0392b','M to H':'#e67e22','L to M':'#2980b9','Low':'#27ae60'}[_sens]||'#888';
+          if(_sens) h+='<span style="font-size:9px;font-weight:800;background:'+_sensColor+';color:#fff;border-radius:4px;padding:1px 7px;white-space:nowrap;flex-shrink:0">'+esc(_sens)+'</span>';
+          if(_coso) h+='<span style="font-size:9px;font-weight:700;background:rgba(255,255,255,.18);color:#fff;border-radius:4px;padding:1px 7px;white-space:nowrap;flex-shrink:0;border:1px solid rgba(255,255,255,.35)">'+esc(_coso)+'</span>';
+        }
         if((obsText||recText)&&!isOverall){
           h+='<button type="button" onclick="(function(el,btn){el.style.display=el.style.display===\'none\'?\'block\':\'none\';btn.textContent=el.style.display===\'none\'?\'Show Obs ▾\':\'Hide ▴\';})(document.getElementById(\''+safeId+'\'),this)" style="background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:4px;padding:2px 9px;font-size:10px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;white-space:nowrap;flex-shrink:0">Show Obs &#9662;</button>';
         }
@@ -28349,6 +28356,7 @@ function _supViewAuditorReply(reviewKey, branchLabel){
       .then(function(sf){
         var obsLk={}; var ordIds=[];
         var respBHLk={}; var annexLk={}; var annexList=[];
+        var sensLk={}; var cosoLk={};
         if(sf&&sf.content){
           var sd; try{ sd=JSON.parse(_csB64Dec(sf.content.replace(/\s/g,''))); }catch(e){ sd=null; }
           if(sd){
@@ -28383,12 +28391,15 @@ function _supViewAuditorReply(reviewKey, branchLabel){
             // Annexure references: annexMap has {obsId: annexLetter}
             annexLk=sd.annexMap||{};
             annexList=sd.annexures||[];
+            // Sensitivity and COSO maps
+            sensLk=sd.sensitivityMap||{};
+            cosoLk=sd.cosoMap||{};
           }
         }
-        _buildReplyOverlay(obsLk,ordIds,respBHLk,annexLk,annexList);
-      }).catch(function(){ _buildReplyOverlay({},{},{},{},[]); });
+        _buildReplyOverlay(obsLk,ordIds,respBHLk,annexLk,annexList,sensLk,cosoLk);
+      }).catch(function(){ _buildReplyOverlay({},{},{},{},{},{},{}); });
     } else {
-      _buildReplyOverlay({},{},{},{},[]);
+      _buildReplyOverlay({},{},{},{},{},{},{});
     }
   }).catch(function(e){ toast('Error loading replies: '+(e&&e.message?e.message:'')); });
 }
