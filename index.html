@@ -31859,7 +31859,13 @@ function _supFindUndecided(){
   // Collect all undecided obs in order
   var undecided=[];
   for(var _fi=0;_fi<obs.length;_fi++){
-    if(!decs[obs[_fi].id]) undecided.push(obs[_fi]);
+    if(!decs[obs[_fi].id]){
+      // Skip rows hidden by the amended filter
+      var _fcard=document.getElementById('_rmcard_'+obs[_fi].safeId);
+      var _frow=_fcard?_fcard.closest('._sup-obs-row'):null;
+      if(_frow&&_frow.style.display==='none') continue;
+      undecided.push(obs[_fi]);
+    }
   }
   if(!undecided.length) return;
   // Cycle through on each click
@@ -31877,6 +31883,7 @@ function _supFindUndecided(){
   if(btn) btn.innerHTML='&#128269; Undecided '+window._supFindIdx+' of '+undecided.length+(undecided.length>1?' (click for next)':'');
 }
 function _supBulkApprove(type, clearAll){
+  if(window._supReviewReadOnly) return;
   var obs=window._supReviewObs||[]; if(!obs.length) return;
   for(var _bi=0;_bi<obs.length;_bi++){
     var od=obs[_bi]; if(od.type!==type) continue;
