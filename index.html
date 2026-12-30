@@ -30237,7 +30237,6 @@ function _supRenderProgress(sessions,reviews){
     h+='<th style="padding:9px 12px;text-align:left;border-bottom:1px solid #e0e8f0">Auditor(s)</th>';
     h+='<th style="padding:9px 12px;text-align:center;border-bottom:1px solid #e0e8f0">Last Saved</th>';
     h+='<th style="padding:9px 12px;text-align:center;border-bottom:1px solid #e0e8f0">Review Status</th>';
-    h+='<th style="padding:9px 12px;text-align:center;border-bottom:1px solid #e0e8f0">Actions</th>';
     h+='</tr></thead><tbody>';
     var brKeys=Object.keys(byYear[yr]).sort();
     brKeys.forEach(function(brRaw,bi){
@@ -30254,38 +30253,56 @@ function _supRenderProgress(sessions,reviews){
       var lastSaveFmt=lastSave?_supFmtDate(lastSave):'-';
       var audNames=brSessions.map(function(s){return esc(s.auditor);}).join(', ');
       var rowBg=(bi%2===0)?'#fff':'#fafcff';
-      h+='<tr style="background:'+rowBg+';border-bottom:1px solid #f0f4f8">';
-      h+='<td style="padding:9px 12px;font-weight:600;color:#1a3a5c">'+esc(brDisplay)+'</td>';
+      // Determine navigation target for click-to-navigate
+      var _rvKey=yr+'_'+brRaw;
+      var _navTarget='none';
+      if(rv.status==='pending'||rv.status==='auditor_replied') _navTarget='pending';
+      else if(rv.status) _navTarget='reviewed';
+      var _rowClick=_navTarget!=='none'?'onclick="_supBranchProgressNav(\''+_rvKey+'\',\''+_navTarget+'\')" onmouseover="this.style.background=\'#eef4fb\'" onmouseout="this.style.background=\''+rowBg+'\'" style="background:'+rowBg+';border-bottom:1px solid #f0f4f8;cursor:pointer"':'style="background:'+rowBg+';border-bottom:1px solid #f0f4f8;color:#aaa"';
+      h+='<tr '+_rowClick+'>';
+      h+='<td style="padding:9px 12px;font-weight:600;color:#1a3a5c">'+esc(brDisplay)+(_navTarget!=='none'?'<span style="font-size:9px;color:#1a3a5c;margin-left:6px;opacity:.5">&#9654;</span>':'')+'</td>';
       h+='<td style="padding:9px 12px;color:#444">'+audNames+'</td>';
       h+='<td style="padding:9px 12px;text-align:center;color:#666;font-size:11px">'+lastSaveFmt+'</td>';
       h+='<td style="padding:9px 12px;text-align:center">'+statusHtml+'</td>';
-      h+='<td style="padding:9px 12px;text-align:center">';
-      // Load session button (first auditor's session)
-      var firstSess=brSessions[0];
-      var hasBeenReviewed=!!(rv.status&&rv.status!=='pending'&&rv.status!=='auditor_replied');
-      if(!hasBeenReviewed){
-        h+='<button onclick="_supViewSession(\''+esc(firstSess.path)+'\',\''+esc(firstSess.sha||'')+'\',\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#1a3a5c;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:4px">&#128065; View</button>';
-      }
-      if(rv.status==='pending'){
-        h+='<button onclick="_supOpenReview(\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#c9962a;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#9998; Review</button>';
-      }
-      if(rv.status==='auditor_replied'){
-        h+='<button onclick="_supViewAuditorReply(\''+esc(yr+'_'+brRaw)+'\',\''+esc(rv.branchDisplay||brDisplay)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128172; See Reply &amp; Act</button>';
-      }
-      if(rv.status==='changes_requested'||rv.status==='rejected'){
-        h+='<button onclick="_supOpenReview(\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#10003; Re-Review</button>';
-      }
-      if(rv.auditorRepliedAt&&rv.status!=='auditor_replied'){
-        h+='<button onclick="_supViewAuditorReply(\''+esc(yr+'_'+brRaw)+'\',\''+esc(rv.branchDisplay||brDisplay)+'\')" style="padding:4px 12px;background:#1a6030;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-left:4px">&#128172; Auditor Replies</button>';
-      }
-      if(rv.hoReviewedAt){
-        h+='<button onclick="_supOpenReview(\''+esc(yr+'_'+brRaw)+'\')" style="padding:4px 12px;background:#6a3a8c;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-left:4px">&#127963; View HO Review</button>';
-      }
-      h+='</td></tr>';
+      h+='</tr>';
     });
     h+='</tbody></table></div></div>';
   });
   _supSetContent(h);
+}
+
+// Branch Progress click-to-navigate: switches to correct tab and highlights the target card
+function _supBranchProgressNav(reviewKey, navTarget){
+  if(navTarget==='none'){
+    var _npEl=document.createElement('div');
+    _npEl.id='_supNavPopup';
+    _npEl.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:9500;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center';
+    _npEl.innerHTML='<div style="background:#fff;border-radius:10px;padding:24px 28px;max-width:360px;width:88%;box-shadow:0 8px 28px rgba(0,0,0,.18);text-align:center"><div style="font-size:24px;margin-bottom:10px">&#128203;</div><div style="font-size:13px;font-weight:700;color:#1a3a5c;margin-bottom:8px">In Progress</div><div style="font-size:12px;color:#666;line-height:1.6;margin-bottom:18px">This report has not been submitted for review yet.</div><button onclick="document.getElementById(\'_supNavPopup\').remove()" style="padding:7px 20px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">OK</button></div>';
+    document.body.appendChild(_npEl);
+    return;
+  }
+  _supSetTab(navTarget);
+  setTimeout(function(){ _supHighlightReviewCard(reviewKey); }, 350);
+}
+
+// Find card by data-review-key in the rendered content and flash gold border
+function _supHighlightReviewCard(reviewKey){
+  var cont=document.getElementById('_supContent');
+  if(!cont) return;
+  var cards=cont.querySelectorAll('[data-review-key]');
+  for(var _hci=0;_hci<cards.length;_hci++){
+    if(cards[_hci].getAttribute('data-review-key')===reviewKey){
+      var el=cards[_hci];
+      el.scrollIntoView({behavior:'smooth',block:'center'});
+      var _origBorder=el.style.border;
+      var _origTrans=el.style.transition||'';
+      el.style.transition='border 0.1s';
+      el.style.border='2px solid #c9962a';
+      el.style.boxShadow='0 0 0 3px rgba(201,150,42,.25)';
+      setTimeout(function(){ el.style.border=_origBorder; el.style.boxShadow=''; el.style.transition=_origTrans; },2200);
+      return;
+    }
+  }
 }
 
 function _supRenderPending(sessions,reviews){
@@ -30307,7 +30324,7 @@ function _supRenderPending(sessions,reviews){
     var _cardBorderLeft=_isReplied?'4px solid #1a6030':'4px solid #c9962a';
     var _cardBg=_isReplied?'#f0fff4':'#fff';
     var _cardIcon=_isReplied?'&#128172;':'&#9203;';
-    h+='<div style="background:'+_cardBg+';border:1px solid #e0e8f0;border-left:'+_cardBorderLeft+';border-radius:6px;padding:16px 18px;display:flex;align-items:center;gap:14px">';
+    h+='<div data-review-key="'+esc(_rpKey)+'" style="background:'+_cardBg+';border:1px solid #e0e8f0;border-left:'+_cardBorderLeft+';border-radius:6px;padding:16px 18px;display:flex;align-items:center;gap:14px">';
     h+='<div style="font-size:28px">'+_cardIcon+'</div>';
     h+='<div style="flex:1">';
     h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(rv.branchDisplay||_rpKey)+'</div>';
@@ -30355,7 +30372,7 @@ function _supRenderReviewed(sessions,reviews){
   done.forEach(function(p){
     var rv=p.rv;
     var badge=_supStatusBadge(rv.status);
-    h+='<div style="background:#fff;border:1px solid #e0e8f0;border-radius:6px;padding:14px 18px;display:flex;align-items:center;gap:12px">';
+    h+='<div data-review-key="'+esc(p.key)+'" style="background:#fff;border:1px solid #e0e8f0;border-radius:6px;padding:14px 18px;display:flex;align-items:center;gap:12px">';
     h+='<div style="flex:1">';
     h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(rv.branchDisplay||p.key)+'</div>';
     h+='<div style="font-size:11px;color:#666;margin-top:2px">Auditor: <strong>'+esc(rv.submittedBy||'-')+'</strong> &nbsp;|&nbsp; Reviewed: '+_supFmtDate(rv.reviewedAt||'')+'</div>';
@@ -30473,6 +30490,7 @@ var _supViewerSession=null; // holds {sess, reviewKey, orderedIds} while viewer 
 
 function _supOpenReviewFromViewer(reviewKey){
   window._supHORelayedCmts={};
+  window._supReviewReadOnly=false;
   // Collect any obs comments already typed in the viewer, pass obs list to review modal
   var cfg=_csGetCfg();
   var sv=_supViewerSession;
@@ -30894,6 +30912,7 @@ function _supSendFollowupResponse(reviewKey, auditorName){
 
 function _supOpenReview(reviewKey){
   window._supHORelayedCmts={};
+  window._supReviewReadOnly=false;
   var cfg=_csGetCfg();
   var reviewUrl=_csRepoBase(cfg)+'/contents/'+_SUP_REVIEW_PATH+reviewKey+'.json';
   toast('Loading review form...');
@@ -31021,9 +31040,36 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
   .catch(function(){ window._supRoRvDataForHO={}; _supBuildReviewModal(reviewKey,rvData,[],{}); });
 }
 
+// Small lock notification popup — appears when supervisor tries to open a report currently with the auditor
+function _supShowLockPopup(branchDisplay, auditorName, reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug, hoRvData){
+  var ex=document.getElementById('_supLockPopup');
+  if(ex) ex.remove();
+  window._supLockedModalArgs=[reviewKey,rvData,obsList,replyData,sessData,ocProposals,ocAudSlug,hoRvData];
+  var d=document.createElement('div');
+  d.id='_supLockPopup';
+  d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:10100;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
+  d.innerHTML='<div style="background:#fff;border-radius:10px;padding:28px 32px;max-width:430px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.2);text-align:center">'
+    +'<div style="font-size:32px;margin-bottom:12px">&#128274;</div>'
+    +'<div style="font-size:14px;font-weight:800;color:#1a3a5c;margin-bottom:10px">Review Locked</div>'
+    +'<div style="font-size:12.5px;color:#444;line-height:1.6;margin-bottom:22px">This report has been sent to <strong>'+esc(auditorName||'the auditor')+'</strong> for corrections.<br>The review is locked until the auditor replies.</div>'
+    +'<div style="display:flex;gap:10px;justify-content:center">'
+    +'<button onclick="document.getElementById(\'_supLockPopup\').remove();window._supReviewReadOnly=true;var _a=window._supLockedModalArgs||[];_supBuildReviewModal(_a[0],_a[1],_a[2],_a[3],_a[4],_a[5],_a[6],_a[7])" style="padding:8px 18px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">&#128065; View Read-Only</button>'
+    +'<button onclick="document.getElementById(\'_supLockPopup\').remove()" style="padding:8px 18px;background:#e0e8f0;color:#1a3a5c;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">Close</button>'
+    +'</div>'
+    +'</div>';
+  document.body.appendChild(d);
+}
+
 function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, ocProposals, ocAudSlug, hoRvData){
   replyData=replyData||{};
   sessData=sessData||{};
+  // Soft lock: report is currently with the auditor — show popup, do not open full modal
+  var _brmLocked=(rvData.status==='changes_requested'||rvData.status==='rejected')&&!window._supReviewReadOnly;
+  if(_brmLocked){
+    _supShowLockPopup(rvData.branchDisplay||reviewKey,rvData.submittedBy||'',reviewKey,rvData,obsList,replyData,sessData,ocProposals,ocAudSlug,hoRvData);
+    return;
+  }
+  window._supReviewReadOnly=false; // clear flag after use
   var _sdSens=sessData.sensitivityMap||{};
   var _sdCoso=sessData.cosoMap||{};
   var _sdBH=sessData.respBHMap||{};
@@ -31059,6 +31105,12 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   h+='<div style="font-size:11px;color:#888">'+esc(brDisplay)+'</div></div>';
   h+='<button onclick="document.getElementById(\'_supReviewModal\').remove()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#999">&#x2715;</button>';
   h+='</div>';
+  // Read-only mode banner — shown when supervisor opens a report currently with the auditor
+  if(window._supReviewReadOnly){
+    h+='<div style="background:#fff3cd;border-bottom:2px solid #c9962a;padding:10px 20px;font-size:12px;font-weight:700;color:#7a5a00;display:flex;align-items:center;gap:8px">';
+    h+='<span style="font-size:16px">&#128274;</span> Read-Only View &mdash; This report has been sent to the auditor. No changes can be submitted until the auditor replies.';
+    h+='</div>';
+  }
   // Banner if auditor has replied (requires new decision)
   if(rvData.status==='auditor_replied'){
     h+='<div style="background:#edfaf1;border-bottom:2px solid #1a6030;padding:9px 20px;font-size:12px;font-weight:700;color:#1a6030">';
@@ -31480,7 +31532,11 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   if(_brmIsRO){ h+='<button onclick="_supSaveReportSnapshot()" style="padding:8px 14px;background:#2471a3;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif" title="Save a readable HTML snapshot of this report to your computer">&#128247; Save Report Snapshot</button>'; }
   var _brmIsHO=(_brmUserRole==='ho_supervisor');
   if(_brmIsHO&&(rvData.sessionPath||'')){ h+='<button onclick="_hoGenerateFinalReport()" style="padding:8px 14px;background:#1a6030;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:auto">&#128196; Generate Final Issuance Report</button>'; }
-  h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(_brmIsHO?'Submit to RO Supervisor':'Submit to Auditor')+'</button>';
+  if(!window._supReviewReadOnly){
+    h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(_brmIsHO?'Submit to RO Supervisor':'Submit to Auditor')+'</button>';
+  } else {
+    h+='<span style="padding:8px 18px;background:#e0e8f0;color:#888;border-radius:5px;font-size:12px;font-weight:700;cursor:default">&#128274; Submission locked — awaiting auditor reply</span>';
+  }
   h+='<button onclick="_supDownloadSessionBackup()" style="padding:8px 14px;background:#f0f4f8;border:1px solid #c0d0e0;border-radius:5px;font-size:12px;font-weight:600;color:#1a3a5c;cursor:pointer;font-family:Inter,sans-serif" title="Download auditor\'s session JSON as a local backup file">&#11015; Download Backup</button>';
   h+='<button onclick="document.getElementById(\'_supReviewModal\').remove()" style="padding:8px 14px;background:#eee;border:1px solid #ccc;border-radius:5px;font-size:12px;cursor:pointer;font-family:Inter,sans-serif">Cancel</button>';
   h+='</div></div>';
@@ -31646,6 +31702,7 @@ function _hoGenerateFinalReport(){
 }
 
 function _supSetObsDec(safeId, dec, obsId){
+  if(window._supReviewReadOnly) return;
   window._supObsDecisions=window._supObsDecisions||{};
   var prev=window._supObsDecisions[obsId]||'';
   if(prev===dec){ delete window._supObsDecisions[obsId]; dec=''; }
@@ -32150,6 +32207,7 @@ function _supSendAuditorReply(){
 }
 
 function _supSubmitReviewFromModal(){
+  if(window._supReviewReadOnly){ alert('This review is read-only. The report has been sent to the auditor and is locked until they reply.'); return; }
   var a=window._supReviewArgs||{};
   _supSubmitReview(a.reviewKey,a.obsIds,a.sessionPath,a.submittedBy,a.submittedAt);
 }
