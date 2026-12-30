@@ -28234,19 +28234,18 @@ function _supViewAuditorReply(reviewKey, branchLabel){
     if(!rd||!rd.replies||!Object.keys(rd.replies).length){ toast('Reply file is empty.'); return; }
     var rvd={}; if(rvf&&rvf.content){ try{ rvd=JSON.parse(_csB64Dec(rvf.content.replace(/\s/g,''))); }catch(e){} }
     var obsComments=rvd.obsComments||{};
+    var obsDecCmts=rvd.obsDecisionComments||{};
     var supOverall=rvd.supervisorComment||'';
     // Try to get obs list from session file for titles + obs text
     var sessionObsLookup={};
     var sessionOrderedIds=[];
-    if(rvd.sessionPath){
-      // Will be enriched below; for now build from reply keys
-    }
     var ex=document.getElementById('_supReplyViewOverlay');
     if(ex) ex.remove();
     var el=document.createElement('div');
     el.id='_supReplyViewOverlay';
     el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99995;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
-    function _buildReplyOverlay(obsLk, ordIds){
+    function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList){
+      respBHLk=respBHLk||{}; annexLk=annexLk||{}; annexList=annexList||[];
       var replies=rd.replies;
       var hasPerObsReplies=Object.keys(replies).some(function(k){return k!=='_overall'&&replies[k];});
       var rKeys=ordIds.length?ordIds.filter(function(k){return replies[k];}):Object.keys(replies).filter(function(k){return k!=='_overall';});
@@ -28276,7 +28275,7 @@ function _supViewAuditorReply(reviewKey, branchLabel){
         var showTitle=(obsTitle&&obsTitle!==id)?obsTitle:'';
         var obsText=obsInfo.observation||'';
         var recText=obsInfo.recommendation||'';
-        var supComment=isOverall?supOverall:(obsComments[id]||'');
+        var supComment=isOverall?supOverall:(obsDecCmts[id]||obsComments[id]||'');
         var safeId='_aro_'+idx;
         if(!isOverall) obsCounter++;
         var label=isOverall?'Overall Reply':('Obs. '+obsCounter+(showTitle?' : '+esc(showTitle):''));
@@ -28295,10 +28294,27 @@ function _supViewAuditorReply(reviewKey, branchLabel){
           if(recText){ h+='<div style="font-size:9.5px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px">Recommendation</div><div style="font-size:11.5px;color:#333;white-space:pre-wrap;line-height:1.5">'+esc(recText)+'</div>'; }
           h+='</div>';
         }
+        // Auditee (Branch Head) response — shown between obs text and supervisor comment
+        var auditeeResp=(!isOverall)?(respBHLk[id]||''):'';
+        if(auditeeResp){
+          h+='<div style="padding:7px 12px;background:#fafcff;border-bottom:1px solid #c8d8f0">';
+          h+='<div style="font-size:9.5px;font-weight:700;color:#1a3a5c;margin-bottom:3px">&#128196; Auditee Response</div>';
+          h+='<div style="font-size:11.5px;color:#2a3a50;white-space:pre-wrap;line-height:1.5">'+esc(auditeeResp)+'</div>';
+          h+='</div>';
+        }
+        // Annexure reference for this obs
+        var annexLetter=(!isOverall)?(annexLk[id]||''):'';
+        if(annexLetter){
+          var _annexDesc='';
+          for(var _ai=0;_ai<annexList.length;_ai++){ if((annexList[_ai].label||annexList[_ai].letter||'')==annexLetter){ _annexDesc=annexList[_ai].description||annexList[_ai].desc||''; break; } }
+          h+='<div style="padding:5px 12px;background:#f9f4ff;border-bottom:1px solid #d8c8f0">';
+          h+='<div style="font-size:9.5px;font-weight:700;color:#5a3a8c;margin-bottom:2px">&#128206; Annexure '+esc(annexLetter)+(_annexDesc?' — '+esc(_annexDesc):'')+'</div>';
+          h+='</div>';
+        }
         // Supervisor comment on this obs (yellow)
         if(supComment){
           h+='<div style="padding:7px 12px;background:#fffbe6;border-bottom:1px solid #f5e090">';
-          h+='<div style="font-size:9.5px;font-weight:700;color:#7a5500;margin-bottom:3px">&#128204; Your Comment</div>';
+          h+='<div style="font-size:9.5px;font-weight:700;color:#7a5500;margin-bottom:3px">&#128204; Your Comment (Round 1)</div>';
           h+='<div style="font-size:12px;color:#5a3a00;white-space:pre-wrap;line-height:1.5">'+esc(supComment)+'</div>';
           h+='</div>';
         }
@@ -28325,13 +28341,14 @@ function _supViewAuditorReply(reviewKey, branchLabel){
       document.body.appendChild(el);
       el.addEventListener('click',function(ev){ if(ev.target===el) el.remove(); });
     }
-    // Load session file for ordered IDs + obs text (same approach as session viewer)
+    // Load session file for ordered IDs + obs text + auditee responses + annexures
     if(rvd.sessionPath){
       var sUrl=_csRepoBase(cfg)+'/contents/'+rvd.sessionPath;
       fetch(sUrl,{headers:_csHdrs(cfg)})
       .then(function(r){return r.ok?r.json():null;})
       .then(function(sf){
         var obsLk={}; var ordIds=[];
+        var respBHLk={}; var annexLk={}; var annexList=[];
         if(sf&&sf.content){
           var sd; try{ sd=JSON.parse(_csB64Dec(sf.content.replace(/\s/g,''))); }catch(e){ sd=null; }
           if(sd){
@@ -28361,12 +28378,17 @@ function _supViewAuditorReply(reviewKey, branchLabel){
             var allSelIds=Object.keys(selIdsObj);
             for(var _xi=0;_xi<allSelIds.length;_xi++){ if(ordered.indexOf(allSelIds[_xi])<0) ordered.push(allSelIds[_xi]); }
             ordIds=ordered.filter(function(id){ return selIdsObj[id]; });
+            // Auditee (Branch Head) responses
+            respBHLk=sd.respBHMap||{};
+            // Annexure references: annexMap has {obsId: annexLetter}
+            annexLk=sd.annexMap||{};
+            annexList=sd.annexures||[];
           }
         }
-        _buildReplyOverlay(obsLk,ordIds);
-      }).catch(function(){ _buildReplyOverlay({},[]); });
+        _buildReplyOverlay(obsLk,ordIds,respBHLk,annexLk,annexList);
+      }).catch(function(){ _buildReplyOverlay({},{},{},{},[]); });
     } else {
-      _buildReplyOverlay({}, []);
+      _buildReplyOverlay({},{},{},{},[]);
     }
   }).catch(function(e){ toast('Error loading replies: '+(e&&e.message?e.message:'')); });
 }
