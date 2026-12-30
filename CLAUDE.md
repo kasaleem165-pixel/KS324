@@ -792,6 +792,39 @@ var supComment = isOverall ? supOverall : (obsDecCmts[id] || obsComments[id] || 
 
 ---
 
+### Confirmed Working — HO Supervisor Review (`_supDoLoadSession` + `_supShowObsDetail`)
+
+#### Two globals fetched for HO (both must be cleared in ALL catch paths)
+| Global | Source file | Contents |
+|---|---|---|
+| `window._supRoRvDataForHO` | `{roBaseKey}.json` | RO's review data — `obsDecisionComments`, `obsComments`, `supervisorComment`, `status` |
+| `window._supRoAudReplyForHO` | `{roBaseKey}_reply.json` | Auditor's replies to RO — `replies[obsId]`, `repliedBy`, `repliedAt` |
+
+Both are set to `{}` in every outer catch path of `_supDoLoadSession`. Never clear one without clearing the other.
+
+#### Clickable obs headers in HO top summary — idx map must use `obsList` directly
+- The `id→idx` map is built at render time (`_rdcIdxMap`) from `obsList` (available throughout `_supBuildReviewModal`)
+- **Never** build it from `window._supReviewObs` — that array is populated at line 31436, which is AFTER the HO top summary renders at ~line 31242
+- Indices match because `_supReviewObs` is built from `obsList` in the same iteration order
+
+#### "RO Supervisor — Communication Thread" section in `_supShowObsDetail` (HO only)
+- Reads `(roRvFH.obsDecisionComments || roRvFH.obsComments || {})[od.id]` for RO's comment
+- Reads `(roAudRep.replies || {})[od.id]` for auditor's reply to RO
+- Section only renders when at least one value is non-empty
+
+#### "← Summary" button in detail overlay header
+- Gold button, `onclick="document.getElementById('_supDetOverlay').remove()"`
+- Placed LEFT of the ✕ close button
+- Must never be removed — it is the only back-navigation for HO Supervisor
+
+#### Comment textarea always visible in detail overlay (Option B)
+- `_detDecCmtBox_{safeId}` always `display:block` — set at render time and kept by `_supDetailSyncDecButtons`
+- **`_supDetailSyncDecButtons` must NOT** set `detBox.style.display` conditionally — always `'block'`
+- Comments synced: `_detDecCmt_` → `_sobDecCmt_` via `_supSyncDetDecCmt` on every keystroke
+- Submit collects from `_sobDecCmt_` via `querySelectorAll` — Approve-with-note saves correctly
+
+---
+
 ### Confirmed Working — Branch Progress (`_supRenderProgress`)
 
 | `rv.status` value | Badge shown |
@@ -925,3 +958,5 @@ If any of these are missing from `sessData`, the corresponding information silen
 | Dec 2026 | DEV only | Bug fix: Auditor Replies overlay (round 2) missing auditee responses, annexures, and supervisor round-1 comments | Three root causes in `_supViewAuditorReply`. (1) Supervisor's round-1 per-obs comments invisible: redesigned modal saves to `obsDecisionComments`; overlay only read legacy `obsComments`. Fix: read both and merge (`obsDecisionComments` takes priority). (2) Auditee (Branch Head) response missing: `sd.respBHMap` was never read from the fetched session file. Fix: read it and render per obs in a blue-tinted box between obs text and supervisor comment. (3) Annexures missing: `sd.annexMap` and `sd.annexures[]` were never read. Fix: read both and render annexure letter + description per obs. `_buildReplyOverlay` signature extended to 7 params: `(obsLk, ordIds, respBHLk, annexLk, annexList, sensLk, cosoLk)`. |
 | Dec 2026 | DEV only | Enhancement: Auditor Replies overlay shows sensitivity rating and COSO component per obs | `sensitivityMap` and `cosoMap` now read from the fetched session file in `_supViewAuditorReply`. Rendered as inline badges on each obs card header: sensitivity is colour-coded (red/orange/blue/green), COSO is a semi-transparent white pill on the dark-green header bar. |
 | Dec 2026 | DEV only | Enhancement: COSO badge added to round-1 review modal summary row | `_renderObsSection` now renders a COSO component blue-pill badge alongside the existing sensitivity badge (line after `od.sensVal` badge). Both badges are visible at a glance on each obs card without opening Detail. Auditee response and annexures remain fully available via the Detail button (shown there since the redesign). |
+| Dec 2026 | DEV only | Bug fix: HO Supervisor detail overlay shows full RO-Auditor communication thread (3-part) | (1) `_supDoLoadSession` now fetches `{roBaseKey}_reply.json` when HO opens review — stored as `window._supRoAudReplyForHO` so the auditor's replies to RO are available in the detail overlay. (2) Obs title rows in the HO top "RO Supervisor's Review" summary section are now clickable — each navy header has `onclick="_supShowObsDetail(idx)"` opening the full detail overlay for that observation. idx map built from `obsList` (not `window._supReviewObs` which is not yet populated at that point in the render). (3) `_supShowObsDetail` now shows an "RO Supervisor — Communication Thread" section for HO Supervisor with RO's per-obs comment (blue stripe, reads `obsDecisionComments` first, falls back to `obsComments`) and Auditor's reply to RO (green stripe, indented). Section only renders when at least one of those values is non-empty. All outer catch paths in `_supDoLoadSession` updated to clear both `_supRoRvDataForHO` and `_supRoAudReplyForHO` together. |
+| Dec 2026 | DEV only | Enhancement: "← Summary" button + always-visible comment box in detail overlay | Added a gold "← Summary" button in the detail overlay header bar (left of the ✕ button) so supervisor can return to the summary modal in one click. Comment textarea below the decision buttons (`_detDecCmtBox_`) is now always `display:block` regardless of decision type (Option B) — supervisor can add a note even when approving. `_supDetailSyncDecButtons` updated to keep it always visible. Comment typed in the detail overlay is synced to `_sobDecCmt_` via `_supSyncDetDecCmt` on every keystroke and collected into `obsDecisionComments` at submit time — saves correctly for all decision types including Approve. |
