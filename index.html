@@ -1101,7 +1101,7 @@ function _applyRoleUI(){
   } else {
     // HO sees: Import RO JSON for HO Review + Issue Report only
     // HO hides: Send to RO, Load RO Review, sep1, Export JSON for HO, Import HO Response, sep2, RO JSON export/import
-    ['rev-send-ro','rev-load-ro'].forEach(hide);
+    ['rev-send-ro','rev-load-ro','rev-fwd-ho-btn'].forEach(hide);
     var rvHoImpBtn=document.getElementById('rv-ho-import-btn'); if(rvHoImpBtn) rvHoImpBtn.style.display='';
     var rvHoIss=document.getElementById('rev-issue'); if(rvHoIss) rvHoIss.style.display='';
   }
@@ -1557,7 +1557,7 @@ document.getElementById('chpw-modal').addEventListener('click',function(e){
         <input type="file" id="rv-ho-resp-inp" accept=".json" style="display:none" onchange="_rvRoImportHoResponse(event)">
         <input type="file" id="rv-ho-json-inp" accept=".json" style="display:none" onchange="_rvHoImportJson(event)">
         <button id="rv-ho-import-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="document.getElementById('rv-ho-json-inp').click();tbDDClose()" data-tip="Load the RO Review JSON file sent by the RO Supervisor for HO review"><span class="di">&#128228;</span> Load RO Review for HO</button>
-        <button id="rev-issue" class="tb-dd-item rpt-btn" onclick="_rvHoIssueReport();tbDDClose()" data-tip="Finalise and officially issue the completed audit report (HO Supervisor only)"><span class="di">&#10003;</span> Issue Report</button>
+        <button id="rev-issue" class="tb-dd-item rpt-btn" onclick="_rvHoIssueReport();tbDDClose()" data-tip="Generate and officially issue the completed final audit report (HO Supervisor only)"><span class="di">&#128196;</span> Generate Final Issuance Report</button>
         <button id="rev-gen-final-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvLaunchPreviewReport();tbDDClose()" data-tip="Generate a watermarked preview of the final report to check format before HO Supervisor officially issues it"><span class="di">&#128196;</span> Preview Final Report</button>
         <button id="rev-fwd-ho-btn" class="tb-dd-item rpt-btn" style="display:none" onclick="_rvForwardToHO();tbDDClose()" data-tip="Forward this report to HO Supervisor for final review and issuance"><span class="di">&#9654;</span> Forward to HO Supervisor</button>
         <div class="tb-dd-sep"></div>
@@ -29341,7 +29341,9 @@ function _rvHoDoIssue(){
 
 function _rvHoIssueReport(){
   var r=_userRole();
-  if(r!=='ho_supervisor'&&r!=='administrator'){ alert('Issue Report is available to HO Supervisor only.'); return; }
+  if(r!=='ho_supervisor'&&r!=='administrator'){ alert('Generate Final Issuance Report is available to HO Supervisor only.'); return; }
+  // Bypass the _guardSaved check for supervisors who loaded (but not saved) a session from cloud
+  if(!window._lastSavedTs||window._lastSavedTs<=0) window._lastSavedTs=Date.now();
   if(typeof generateIssuedReport==='function') generateIssuedReport();
 }
 
