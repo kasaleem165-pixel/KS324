@@ -19397,12 +19397,19 @@ function _csLoadReviewCloud(role){
             try{ rv=JSON.parse(_csB64Dec(data.content.replace(/\s/g,''))); }catch(e){}
             // Include only if status is pending or changes_requested (not approved/rejected)
             if(rv&&(rv.status==='pending'||rv.status==='changes_requested')){
+              // Only show reviews submitted by THIS auditor (filter by sessionPath slug)
+              var _mySlug2=_csAuditorSlug(cfg);
+              var _rsp2=rv.sessionPath||rv.submittedBy||'';
+              if(_mySlug2&&_rsp2&&_rsp2.indexOf('/'+_mySlug2+'.json')<0&&_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)<0){
+                // Not this auditor's review — skip silently
+              } else {
               // Extract brcode for deduplication — fname format: {year}_{brcode}_{brname}
               var _fnParts=(f.name.replace('.json','')).split('_');
               f._brcode=_fnParts.length>1?_fnParts[1]:'';
               f._reviewedAt=rv.reviewedAt||rv.submittedAt||'';
               f._submittedAt=rv.submittedAt||'';
               pending.push(f);
+              }
             }
           }
           onFetched();
