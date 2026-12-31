@@ -28347,7 +28347,8 @@ function _supViewAuditorReply(reviewKey, branchLabel){
         var supComment=isOverall?supOverall:(obsDecCmts[id]||obsComments[id]||'');
         var safeId='_aro_'+idx;
         if(!isOverall) obsCounter++;
-        var label=isOverall?'Overall Reply':('Obs. '+obsCounter+(showTitle?' : '+esc(showTitle):''));
+        var _rptLbl=(obsInfo._rptLabel)||(''+obsCounter);
+        var label=isOverall?'Overall Reply':('Obs. '+_rptLbl+(showTitle?' : '+esc(showTitle):''));
         h+='<div style="margin-bottom:12px;border:1px solid '+(isOverall?'#90c0a0':'#1a6030')+';border-radius:6px;overflow:hidden">';
         // Header with obs number + expand toggle
         h+='<div style="background:'+(isOverall?'#e8f8ee':'#1a6030')+';padding:6px 12px;display:flex;align-items:center;gap:8px">';
@@ -28471,6 +28472,14 @@ function _supViewAuditorReply(reviewKey, branchLabel){
             var allSelIds=Object.keys(selIdsObj);
             for(var _xi=0;_xi<allSelIds.length;_xi++){ if(ordered.indexOf(allSelIds[_xi])<0) ordered.push(allSelIds[_xi]); }
             ordIds=ordered.filter(function(id){ return selIdsObj[id]; });
+            // Build report-style label map (1.x Repeated / 2.x New) matching getObsReportLabels logic
+            var _repSet2={};
+            (sd.obsOrder&&sd.obsOrder.repeated||[]).forEach(function(id){ _repSet2[id]=true; });
+            var _repSel=ordIds.filter(function(id){ return _repSet2[id]; });
+            var _newSel=ordIds.filter(function(id){ return !_repSet2[id]; });
+            var _rplyPfx=0;
+            if(_repSel.length){ _rplyPfx++; _repSel.forEach(function(id,i){ obsLk[id]=obsLk[id]||{}; obsLk[id]._rptLabel=_rplyPfx+'.'+(i+1); }); }
+            if(_newSel.length){ _rplyPfx++; _newSel.forEach(function(id,i){ obsLk[id]=obsLk[id]||{}; obsLk[id]._rptLabel=_rplyPfx+'.'+(i+1); }); }
             // Auditee (Branch Head) responses
             respBHLk=sd.respBHMap||{};
             // Annexure references: annexMap has {obsId: annexLetter}
