@@ -31629,6 +31629,8 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   var _brmIsHO=(_brmUserRole==='ho_supervisor');
   if(_brmIsHO&&(rvData.sessionPath||'')){ h+='<button onclick="_hoGenerateFinalReport()" style="padding:8px 14px;background:#1a6030;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;margin-right:auto">&#128196; Generate Final Issuance Report</button>'; }
   if(!window._supReviewReadOnly){
+    h+='<span id="_supDraftLbl" style="display:none;font-size:10.5px;color:#1a6030;font-weight:700;align-self:center;padding:2px 6px;background:#e8f8ee;border-radius:4px"></span>';
+    h+='<button id="_supSaveDraftBtn" onclick="_supSaveReviewDraft()" style="padding:8px 14px;background:#2e7d32;color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif" title="Save your review decisions to cloud so you can resume after logout">&#128190; Save Draft</button>';
     h+='<button id="_supSubmitBtn" onclick="_supSubmitReviewFromModal()" style="padding:8px 22px;background:#1a3a5c;color:#fff;border:none;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">'+(_brmIsHO?'Submit to RO Supervisor':'Submit to Auditor')+'</button>';
   } else {
     h+='<span style="padding:8px 18px;background:#e0e8f0;color:#888;border-radius:5px;font-size:12px;font-weight:700;cursor:default">&#128274; Submission locked — awaiting auditor reply</span>';
@@ -31639,6 +31641,80 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
 
   el.innerHTML=h;
   document.body.appendChild(el);
+}
+
+// Save review draft to cloud — decisions + comments, without changing status or notifying auditor
+function _supSaveReviewDraft(){
+  var args=window._supReviewArgs;
+  if(!args||!args.reviewKey){ toast('Cannot save draft \u2014 review not loaded.','warn'); return; }
+  var cfg=_csGetCfg();
+  if(!cfg.token||!cfg.owner||!cfg.repo){ toast('Cloud not configured \u2014 cannot save draft.','warn'); return; }
+  var btn=document.getElementById('_supSaveDraftBtn');
+  if(btn){ btn.disabled=true; btn.innerHTML='&#9203; Saving...'; }
+  // Collect per-obs decisions
+  var obsDecisions=window._supObsDecisions||{};
+  // Collect per-obs comments from summary table textareas
+  var obsDecisionComments={};
+  var _dcEls=document.querySelectorAll('[id^="_sobDecCmt_"]');
+  for(var _dci=0;_dci<_dcEls.length;_dci++){
+    var _dce=_dcEls[_dci];
+    var _dcOid=_dce.getAttribute('data-obsid');
+    var _dcVal=(_dce.value||'').trim();
+    if(_dcOid&&_dcVal) obsDecisionComments[_dcOid]=_dcVal;
+  }
+  // Overall comment: approval note (Approved) or review comment (others)
+  var _decHid=document.getElementById('_supDecisionVal');
+  var _curDec=_decHid?_decHid.value:'';
+  var supCmt='';
+  var _appN=document.getElementById('_supApprovalNote');
+  var _chgN=document.getElementById('_supReviewComment');
+  if(_curDec==='approved'&&_appN) supCmt=(_appN.value||'').trim();
+  else if(_chgN) supCmt=(_chgN.value||'').trim();
+  var reviewKey=args.reviewKey;
+  var revPath=_SUP_REVIEW_PATH+reviewKey+'.json';
+  var url=_csRepoBase(cfg)+'/contents/'+revPath;
+  var hdrs=_csHdrs(cfg);
+  // Always fetch fresh — need current SHA and all existing fields
+  fetch(url,{headers:hdrs})
+  .then(function(r){ return r.ok?r.json():null; })
+  .then(function(d){
+    if(!d||!d.sha||!d.content){
+      if(btn){ btn.disabled=false; btn.innerHTML='&#128190; Save Draft'; }
+      toast('Draft save failed \u2014 review file not found on cloud.','warn');
+      return null;
+    }
+    var prevData={};
+    try{ prevData=JSON.parse(_csB64Dec(d.content)); }catch(e){}
+    // Merge: preserve ALL existing fields, only overwrite the three draft fields
+    var updated={};
+    for(var _k in prevData){ if(prevData.hasOwnProperty(_k)) updated[_k]=prevData[_k]; }
+    updated.obsDecisions=obsDecisions;
+    updated.obsDecisionComments=obsDecisionComments;
+    if(supCmt) updated.supervisorComment=supCmt;
+    updated._draftSavedAt=new Date().toISOString();
+    var body={message:'[BRAINS-draft] '+reviewKey,content:_csB64Enc(JSON.stringify(updated)),sha:d.sha};
+    return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
+  })
+  .then(function(r){
+    if(btn){ btn.disabled=false; btn.innerHTML='&#128190; Save Draft'; }
+    if(!r) return;
+    if(r.ok){
+      r.clone().json().then(function(resp){
+        if(resp&&resp.content&&resp.content.sha) _supReviewShaCache[reviewKey]=resp.content.sha;
+      }).catch(function(){});
+      var d2=new Date(); var _hh=d2.getHours(); var _mm=d2.getMinutes();
+      var _ts=(_hh<10?'0':'')+_hh+':'+(_mm<10?'0':'')+_mm;
+      var lbl=document.getElementById('_supDraftLbl');
+      if(lbl){ lbl.style.display='inline-block'; lbl.innerHTML='&#10003; Saved '+_ts; }
+      toast('Review draft saved. Resume any time by reopening this branch.');
+    } else {
+      toast('Draft save failed ('+r.status+') \u2014 please try again.','warn');
+    }
+  })
+  .catch(function(){
+    if(btn){ btn.disabled=false; btn.innerHTML='&#128190; Save Draft'; }
+    toast('Draft save failed \u2014 check connection.','warn');
+  });
 }
 
 // Scroll to an obs card in the review modal by safeId
