@@ -19396,8 +19396,8 @@ function _csLoadReviewCloud(role){
           if(data&&data.content){
             var rv=null;
             try{ rv=JSON.parse(_csB64Dec(data.content.replace(/\s/g,''))); }catch(e){}
-            // Include only if status is pending or changes_requested (not approved/rejected)
-            if(rv&&(rv.status==='pending'||rv.status==='changes_requested')){
+            // Include if status is active (pending, changes_requested, auditor_replied, approved, rejected)
+            if(rv&&(rv.status==='pending'||rv.status==='changes_requested'||rv.status==='auditor_replied'||rv.status==='approved'||rv.status==='rejected')){
               // Only show reviews submitted by THIS auditor (filter by sessionPath slug)
               var _mySlug2=_csAuditorSlug(cfg);
               var _rsp2=rv.sessionPath||rv.submittedBy||'';
@@ -30548,6 +30548,20 @@ function _supQuickForwardToHO(reviewKey, branchDisplay, sessionPath, region){
   .then(function(r){ return r.ok?r.json():{sha:null}; })
   .then(function(existing){
     var hoDat={reviewKey:hoKey,branchDisplay:branchDisplay,status:'pending',submittedBy:roName,roSupNotifSlug:roSlug,submittedAt:new Date().toISOString(),sessionPath:sessionPath,region:region};
+    // Also stamp supervisorNotifSlug into the MAIN review file so HO can notify RO after reviewing
+    var _mainPath=_SUP_REVIEW_PATH+reviewKey+'.json';
+    var _mainUrl=_csRepoBase(cfg)+'/contents/'+_mainPath;
+    fetch(_mainUrl,{headers:hdrs})
+    .then(function(mr){return mr.ok?mr.json():null;})
+    .then(function(md){
+      if(!md||!md.content) return;
+      var mb={}; try{mb=JSON.parse(_csB64Dec(md.content.replace(/\s/g,'')));}catch(e){}
+      if(mb.supervisorNotifSlug) return; // already set — don't overwrite
+      mb.supervisorNotifSlug=roSlug;
+      var mpb={message:'[BRAINS] Stamp RO notif slug for HO forward: '+reviewKey,content:_csB64Enc(JSON.stringify(mb,null,2))};
+      if(md.sha) mpb.sha=md.sha;
+      fetch(_mainUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(mpb)}).catch(function(){});
+    }).catch(function(){});
     var body={message:'[BRAINS] HO review request: '+hoKey,content:_csB64Enc(JSON.stringify(hoDat,null,2))};
     if(existing&&existing.sha) body.sha=existing.sha;
     return fetch(hoUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
@@ -32816,7 +32830,8 @@ function _supSubmitReview(reviewKey, obsIds, sessionPath, origSubmittedBy, origS
           if(bf.sha) bb.sha=bf.sha;
           fetch(_hoBaseUrl,{method:'PUT',headers:hdrs,body:JSON.stringify(bb)});
           // Notify RO supervisor that HO has reviewed
-          var roNotifSlug=bd.supervisorNotifSlug||'';
+          // Fallback: roSupNotifSlug in the _ho.json (set by _supQuickForwardToHO) if main file missing supervisorNotifSlug
+          var roNotifSlug=bd.supervisorNotifSlug||reviewData.roSupNotifSlug||'';
           if(roNotifSlug){
             var roNotifEntry={
               from:_csAuditorSlug(cfg),
