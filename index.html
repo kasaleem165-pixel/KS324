@@ -26793,6 +26793,7 @@ function _csCloudSaveIndicatorTick(){
 var _presenceToken = '';
 var _presLoginName = ''; // name captured at login — used as slug when cfg.auditor not yet set
 var _presTimerId = null; // setInterval handle for background check
+var _presHeartbeatTick = 0; // counts poll ticks; every 4th tick refreshes 'at' on GitHub
 
 function _presSlug(){
   var cfg=_csGetCfg();
@@ -26869,9 +26870,16 @@ function _presCheckAndWrite(slug){
   .then(function(r){ return r.ok?r.json():null; })
   .then(function(d){
     var stored='';
-    try{ stored=JSON.parse(_csB64Dec(d.content)).token||''; }catch(e){}
-    if(!stored){
-      // No active session — write token and start polling normally
+    var storedAt=0;
+    try{
+      var _pd=JSON.parse(_csB64Dec(d.content));
+      stored=_pd.token||'';
+      storedAt=_pd.at ? new Date(_pd.at).getTime() : 0;
+    }catch(e){}
+    // Stale check: if last heartbeat is older than 8 minutes, the previous session
+    // is no longer active (browser crash / force-close). Treat as no active session.
+    var _PRES_STALE=8*60*1000;
+    if(!stored||(storedAt&&(Date.now()-storedAt)>_PRES_STALE)){
       _presenceWrite(slug); _presStartPolling(); return;
     }
     // Another session is active — show warning on THIS computer
@@ -26955,10 +26963,14 @@ function _presenceClear(){
 // Background poll every 90 seconds — detects displacement without needing a save
 function _presStartPolling(){
   if(_presTimerId) clearInterval(_presTimerId);
+  _presHeartbeatTick=0;
   _presTimerId=setInterval(function(){
-    if(document.getElementById('_pres_banner')) return; // already displaced
+    _presHeartbeatTick++;
     var slug=_presSlug();
     if(!slug||!_presenceToken) return; // not active
+    // Heartbeat every 4th tick (~6 min): refresh 'at' so staleness check knows we are alive
+    if(_presHeartbeatTick%4===0){ _presenceWrite(slug); return; }
+    if(document.getElementById('_pres_banner')) return; // already displaced
     var cfg=_csGetCfg();
     if(!cfg.token||!cfg.owner||!cfg.repo) return;
     var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
