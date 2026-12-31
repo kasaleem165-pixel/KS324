@@ -28260,9 +28260,9 @@ function _supViewAuditorReply(reviewKey, branchLabel){
     var el=document.createElement('div');
     el.id='_supReplyViewOverlay';
     el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99995;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif';
-    function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList, sensLk, cosoLk){
+    function _buildReplyOverlay(obsLk, ordIds, respBHLk, annexLk, annexList, sensLk, cosoLk, avLk){
       respBHLk=respBHLk||{}; annexLk=annexLk||{}; annexList=annexList||[];
-      sensLk=sensLk||{}; cosoLk=cosoLk||{};
+      sensLk=sensLk||{}; cosoLk=cosoLk||{}; avLk=avLk||{};
       var replies=rd.replies;
       var hasPerObsReplies=Object.keys(replies).some(function(k){return k!=='_overall'&&replies[k];});
       var rKeys=ordIds.length?ordIds.filter(function(k){return replies[k];}):Object.keys(replies).filter(function(k){return k!=='_overall';});
@@ -28325,6 +28325,17 @@ function _supViewAuditorReply(reviewKey, branchLabel){
           h+='<div style="font-size:11.5px;color:#2a3a50;white-space:pre-wrap;line-height:1.5">'+esc(auditeeResp)+'</div>';
           h+='</div>';
         }
+        // Audit View — Auditor's Position (report content — separate from communication trail below)
+        var auditViewText=(!isOverall)?(avLk[id]||''):'';
+        if(auditViewText){
+          h+='<div style="padding:0;border-bottom:1px solid #b0c8e8;overflow:hidden">';
+          h+='<div style="background:#1a3557;padding:4px 12px;display:flex;align-items:center;gap:7px">';
+          h+='<span style="font-size:9px;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:.5px">&#128221; Audit View</span>';
+          h+='<span style="font-size:8.5px;font-weight:500;color:rgba(255,255,255,.75);font-style:italic">Auditor\'s Position</span>';
+          h+='</div>';
+          h+='<div style="padding:7px 12px;background:#eef3fc;font-size:11.5px;color:#1a2a40;white-space:pre-wrap;line-height:1.5">'+esc(auditViewText)+'</div>';
+          h+='</div>';
+        }
         // Annexure reference for this obs
         var annexLetter=(!isOverall)?(annexLk[id]||''):'';
         if(annexLetter){
@@ -28332,6 +28343,12 @@ function _supViewAuditorReply(reviewKey, branchLabel){
           for(var _ai=0;_ai<annexList.length;_ai++){ if((annexList[_ai].label||annexList[_ai].letter||'')==annexLetter){ _annexDesc=annexList[_ai].description||annexList[_ai].desc||''; break; } }
           h+='<div style="padding:5px 12px;background:#f9f4ff;border-bottom:1px solid #d8c8f0">';
           h+='<div style="font-size:9.5px;font-weight:700;color:#5a3a8c;margin-bottom:2px">&#128206; Annexure '+esc(annexLetter)+(_annexDesc?' — '+esc(_annexDesc):'')+'</div>';
+          h+='</div>';
+        }
+        // Visual separator between report content above and communication trail below
+        if(supComment||replies[id]){
+          h+='<div style="padding:3px 12px;background:#f0f4f8;border-bottom:1px solid #dde6f0">';
+          h+='<span style="font-size:8px;font-weight:700;color:#8899aa;text-transform:uppercase;letter-spacing:.5px">&#8213; Communication Trail &#8213;</span>';
           h+='</div>';
         }
         // Supervisor comment on this obs (yellow)
@@ -28372,7 +28389,7 @@ function _supViewAuditorReply(reviewKey, branchLabel){
       .then(function(sf){
         var obsLk={}; var ordIds=[];
         var respBHLk={}; var annexLk={}; var annexList=[];
-        var sensLk={}; var cosoLk={};
+        var sensLk={}; var cosoLk={}; var avLk={};
         if(sf&&sf.content){
           var sd; try{ sd=JSON.parse(_csB64Dec(sf.content.replace(/\s/g,''))); }catch(e){ sd=null; }
           if(sd){
@@ -28410,12 +28427,14 @@ function _supViewAuditorReply(reviewKey, branchLabel){
             // Sensitivity and COSO maps
             sensLk=sd.sensitivityMap||{};
             cosoLk=sd.cosoMap||{};
+            // Audit View map — auditor's position per obs (from latest cloud session)
+            avLk=sd.avMap||{};
           }
         }
-        _buildReplyOverlay(obsLk,ordIds,respBHLk,annexLk,annexList,sensLk,cosoLk);
-      }).catch(function(){ _buildReplyOverlay({},{},{},{},{},{},{}); });
+        _buildReplyOverlay(obsLk,ordIds,respBHLk,annexLk,annexList,sensLk,cosoLk,avLk);
+      }).catch(function(){ _buildReplyOverlay({},{},{},{},{},{},{},{}); });
     } else {
-      _buildReplyOverlay({},{},{},{},{},{},{});
+      _buildReplyOverlay({},{},{},{},{},{},{},{});
     }
   }).catch(function(e){ toast('Error loading replies: '+(e&&e.message?e.message:'')); });
 }
@@ -31028,7 +31047,7 @@ function _supDoLoadSession(reviewKey,rvData,cfg,sessionPath){
         if(sess.obsOrder){ ordered=ordered.concat(sess.obsOrder.repeated||[]).concat(sess.obsOrder.new||[]); }
         for(var _si=0;_si<Object.keys(selIdsObj).length;_si++){ var _id=Object.keys(selIdsObj)[_si]; if(ordered.indexOf(_id)<0) ordered.push(_id); }
         obsIds=ordered.filter(function(id){ return selIdsObj[id]; });
-        sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{},obsOrder:sess.obsOrder||{repeated:[],new:[]}};
+        sessData={sensitivityMap:sess.sensitivityMap||{},cosoMap:sess.cosoMap||{},respBHMap:sess.respBHMap||{},respSectROMap:sess.respSectROMap||{},respSectHOMap:sess.respSectHOMap||{},annexMap:sess.annexMap||{},annexures:sess.annexures||[],obsEdits:sess.obsEdits||{},obsNotesMap:sess.obsNotesMap||{},avMap:sess.avMap||{},obsOrder:sess.obsOrder||{repeated:[],new:[]}};
       }catch(e){}
     }
     var obsList=obsIds.map(function(id){ return obsLookup[id]||{id:id,title:id}; });
@@ -31150,6 +31169,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
   var _sdAnnexures=sessData.annexures||[];
   var _sdEdits=sessData.obsEdits||{};
   var _sdNotes=sessData.obsNotesMap||{};
+  var _sdAv=sessData.avMap||{};
   // Initialise per-obs decision map (carry forward any saved decisions)
   window._supObsDecisions={};
   var _exObsDec=rvData.obsDecisions||{};
@@ -31498,7 +31518,7 @@ function _supBuildReviewModal(reviewKey, rvData, obsList, replyData, sessData, o
       var curObsDec=window._supObsDecisions[o.id]||'';
       var obsType=_repIdsSet[o.id]?'repeated':'new';
       window._supObsTypeMap[o.id]=obsType;
-      var od={id:o.id,safeId:safeId,idx:i,rptLabel:_supLabelMap[o.id]||'',title:o.title||o.id,type:obsType,sensVal:sensVal,cosoComp:cosoComp,obsText:obsText,recText:recText,brNotes:brNotes,bhResp:bhResp,roResp:roResp,hoResp:hoResp,annexLabel:annexLabel,linkedAnnex:linkedAnnex,prevObs:prevObs,audReply:audReply,auditorRepliedBy:auditorRepliedBy,curObsDec:curObsDec,isAmended:_hasEdit};
+      var od={id:o.id,safeId:safeId,idx:i,rptLabel:_supLabelMap[o.id]||'',title:o.title||o.id,type:obsType,sensVal:sensVal,cosoComp:cosoComp,obsText:obsText,recText:recText,brNotes:brNotes,bhResp:bhResp,roResp:roResp,hoResp:hoResp,avText:(_sdAv[o.id]||''),annexLabel:annexLabel,linkedAnnex:linkedAnnex,prevObs:prevObs,audReply:audReply,auditorRepliedBy:auditorRepliedBy,curObsDec:curObsDec,isAmended:_hasEdit};
       window._supReviewObs.push(od);
       if(obsType==='repeated') _repObsList.push(od); else _newObsList.push(od);
     });
@@ -32114,6 +32134,15 @@ function _supShowObsDetail(idx){
   if(od.bhResp){ dh+=_lbl('Branch Head / Auditee Response','#1a6030'); dh+=_box(od.bhResp,'#e8f8ee','#1a6030'); }
   if(od.roResp){ dh+=_lbl('RO Auditee Response','#1a3a5c'); dh+=_box(od.roResp,'#e8f0fb','#1a3a5c'); }
   if(od.hoResp){ dh+=_lbl('HO Auditee Response','#7a2800'); dh+=_box(od.hoResp,'#fef3e2','#e67e22'); }
+  if(od.avText){
+    dh+='<div style="border:1px solid #b0c8e8;border-radius:5px;overflow:hidden;margin-bottom:10px">';
+    dh+='<div style="background:#1a3557;padding:5px 11px;display:flex;align-items:center;gap:7px">';
+    dh+='<span style="font-size:9.5px;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:.5px">&#128221; Audit View</span>';
+    dh+='<span style="font-size:9px;font-weight:600;color:rgba(255,255,255,.7);font-style:italic">Auditor\'s Position on this Observation</span>';
+    dh+='</div>';
+    dh+='<div style="padding:9px 12px;background:#eef3fc">'+_rbox(od.avText,'#eef3fc','#1a3557').replace('<div style="','<div style="margin-bottom:0;')+'</div>';
+    dh+='</div>';
+  }
   if(od.linkedAnnex){
     var _axLabel=od.linkedAnnex.label||od.annexLabel;
     var _axTitle=od.linkedAnnex.title||_axLabel;
