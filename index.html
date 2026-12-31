@@ -28265,7 +28265,8 @@ function _supViewAuditorReply(reviewKey, branchLabel){
       sensLk=sensLk||{}; cosoLk=cosoLk||{}; avLk=avLk||{};
       var replies=rd.replies;
       var hasPerObsReplies=Object.keys(replies).some(function(k){return k!=='_overall'&&replies[k];});
-      var rKeys=ordIds.length?ordIds.filter(function(k){return replies[k];}):Object.keys(replies).filter(function(k){return k!=='_overall';});
+      var rKeys=ordIds.length?ordIds.filter(function(k){return replies[k]||avLk[k];}):Object.keys(replies).filter(function(k){return k!=='_overall';});
+      if(!ordIds.length){Object.keys(avLk).forEach(function(id){if(avLk[id]&&rKeys.indexOf(id)<0)rKeys.push(id);});}
       // Only include overall reply when there are no per-obs replies
       if(replies['_overall']&&!hasPerObsReplies) rKeys.push('_overall');
       var obsCounter=0;
@@ -28284,7 +28285,7 @@ function _supViewAuditorReply(reviewKey, branchLabel){
         h+='</div>';
       }
       rKeys.forEach(function(id,idx){
-        if(!replies[id]) return;
+        if(!replies[id]&&!avLk[id]) return;
         var isOverall=(id==='_overall');
         var obsInfo=obsLk[id]||{};
         var obsTitle=obsInfo.title||'';
