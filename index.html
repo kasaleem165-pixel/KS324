@@ -13275,7 +13275,7 @@ function generateIssuedReport(forROCopy){
   }
 
   // Build full obs cards section with collapsible category groups
-  function cardSection(list, secLabel, secId){
+  function cardSection(list, secLabel, secId, noGrouping){
     if(!list.length) return '';
     var cg=_catGroups(list);
     var h='<div class="section" id="'+secId+'">';
@@ -13284,12 +13284,18 @@ function generateIssuedReport(forROCopy){
       var _ccc=cg.order[_cci]; var _ccl=cg.groups[_ccc];
       var _cgid=secId+'-cg-'+_cci;
       h+='<div class="cat-group" id="'+_cgid+'-wrap">';
-      h+='<div class="cat-header cat-toggle" onclick="toggleCatGroup(\''+_cgid+'\')">'
-        +'<span class="cat-toggle-arrow collapsed" id="'+_cgid+'-arrow">&#9660;</span>'
-        +e(_ccc)
-        +'<span class="cat-toggle-count">('+_ccl.length+' obs)</span>'
-        +'</div>';
-      h+='<div class="cat-group-body collapsed" id="'+_cgid+'-body">';
+      if(noGrouping){
+        h+='<div class="cat-header" id="'+_cgid+'-arrow" style="cursor:default">'+e(_ccc)
+          +'<span class="cat-toggle-count">('+_ccl.length+' obs)</span></div>';
+        h+='<div class="cat-group-body" id="'+_cgid+'-body">';
+      } else {
+        h+='<div class="cat-header cat-toggle" onclick="toggleCatGroup(\''+_cgid+'\')">'
+          +'<span class="cat-toggle-arrow collapsed" id="'+_cgid+'-arrow">&#9660;</span>'
+          +e(_ccc)
+          +'<span class="cat-toggle-count">('+_ccl.length+' obs)</span>'
+          +'</div>';
+        h+='<div class="cat-group-body collapsed" id="'+_cgid+'-body">';
+      }
       for(var _coi=0;_coi<_ccl.length;_coi++) h+=obsCard(_ccl[_coi]);
       h+='</div></div>';
     }
@@ -13966,12 +13972,12 @@ function generateIssuedReport(forROCopy){
 
     // Synopsis tables
     +synTable(repeated, 'Section 1 — Repeated (Unresolved) Observations', 'repeated-syn')
-    +(repeated.length>0?synTable(newObs,'Section 2 — New Observations','new-syn'):'')
+    +synTable(newObs,   repeated.length>0?'Section 2 — New Observations':'', 'new-syn')
     +'</div>\n'
 
     // Full obs card sections (collapsible by category)
     +cardSection(repeated, 'Section 1 — Repeated (Unresolved) Observations', 'repeated-cards')
-    +cardSection(newObs,   (repeated.length>0?'Section 2':'Section 1')+' — New Observations', 'new-cards')
+    +cardSection(newObs,   (repeated.length>0?'Section 2':'Section 1')+' — New Observations', 'new-cards', repeated.length===0)
 
     // ── Risk-Based Audit Methodology Section ─────────────────────────────────
     +(function(){
