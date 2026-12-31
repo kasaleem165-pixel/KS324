@@ -911,7 +911,7 @@ function pwCheck(){
   // Built-in RO Supervisor account
   var _defROSup='RO@S&A2026';
   var _curROSup=''; try{_curROSup=localStorage.getItem('sa_pw_ro')||_defROSup;}catch(e){_curROSup=_defROSup;}
-  if(v===_curROSup){ _pwGrantAccess({role:'roc_supervisor',name:'ROC Supervisor',username:'roc_supervisor'}); return; }
+  if(v===_curROSup){ _pwGrantAccess({role:'ro_supervisor',name:'RO Supervisor',username:'ro_supervisor'}); return; }
 
   // Built-in Auditor account
   var _defUser='S&A-BA2026';
@@ -30108,14 +30108,15 @@ function _normaliseRegion(raw){
 // Falls back to role-based inference for existing records without the field.
 function _userRegions(userObj){
   if(!userObj) return [];
-  if(Array.isArray(userObj.regions)){
+  if(Array.isArray(userObj.regions)&&userObj.regions.length>0){
     // Normalise every entry — protects against direct users.json edits and case drift
     var norm=[];
     for(var _uri=0; _uri<userObj.regions.length; _uri++){
       var _nc=_normaliseRegion(userObj.regions[_uri]);
       if(_nc) norm.push(_nc);
     }
-    return norm;
+    if(norm.length>0) return norm;
+    // All entries were invalid — fall through to role-based inference below
   }
   // Fallback: infer from role for records that pre-date the regions field
   var r=userObj.role||'';
