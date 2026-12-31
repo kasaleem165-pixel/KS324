@@ -19368,25 +19368,33 @@ function _csLoadReviewCloud(role){
     toast('Checking review status…');
     var pending=[];
     var pendingByBrcode={}; // dedup: brcode -> {file, reviewedAt} — keep latest per branch
-    var total=reviews.length; // may grow when co-auditor checks are added
+    var total=reviews.length;
     var fetched=0;
+    var allActive=[]; // fallback: all active-status reviews regardless of slug
     function onFetched(){
       fetched++;
       if(fetched<total) return;
       // Build deduplicated list sorted by most-recent reviewedAt
-      var seen={};
-      pending.sort(function(a,b){
-        var ta=a._reviewedAt||a._submittedAt||'';
-        var tb=b._reviewedAt||b._submittedAt||'';
-        return ta<tb?1:-1;
-      });
-      var deduped=[];
-      for(var _di=0;_di<pending.length;_di++){
-        var _brc=pending[_di]._brcode||pending[_di].name;
-        if(!seen[_brc]){ seen[_brc]=true; deduped.push(pending[_di]); }
+      function _dedup(arr){
+        arr.sort(function(a,b){
+          var ta=a._reviewedAt||a._submittedAt||'';
+          var tb=b._reviewedAt||b._submittedAt||'';
+          return ta<tb?1:-1;
+        });
+        var seen={}; var out=[];
+        for(var _di=0;_di<arr.length;_di++){
+          var _brc=arr[_di]._brcode||arr[_di].name;
+          if(!seen[_brc]){ seen[_brc]=true; out.push(arr[_di]); }
+        }
+        return out;
       }
-      if(!deduped.length){ toast('No pending supervisor reviews found.'); return; }
-      _csShowReviewPicker(deduped, role);
+      var deduped=_dedup(pending);
+      if(deduped.length){ _csShowReviewPicker(deduped, role); return; }
+      // No slug-matched reviews — fall back to ALL active reviews so auditor can find theirs
+      var fallback=_dedup(allActive);
+      if(!fallback.length){ toast('No supervisor reviews found in cloud.'); return; }
+      toast('Showing all available reviews — select your branch.');
+      _csShowReviewPicker(fallback, role, true); // true = showWarning
     }
     for(var j=0;j<reviews.length;j++){
       (function(f){
@@ -19398,27 +19406,25 @@ function _csLoadReviewCloud(role){
             try{ rv=JSON.parse(_csB64Dec(data.content.replace(/\s/g,''))); }catch(e){}
             // Include if status is active (pending, changes_requested, auditor_replied, approved, rejected)
             if(rv&&(rv.status==='pending'||rv.status==='changes_requested'||rv.status==='auditor_replied'||rv.status==='approved'||rv.status==='rejected')){
-              // Show this review if it belongs to the current auditor.
-              // Three-way match: sessionPath slug, rv.submittedBy slug, or current user name/username.
-              // Co-auditor folder check removed — supervisor-auditor is not a co-worker relationship.
               var _mySlug2=_csAuditorSlug(cfg);
               var _curUser2=_umGetCurrentUser()||{};
               var _curName2=(_curUser2.name||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
               var _curUname2=(_curUser2.username||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
               var _rsp2=rv.sessionPath||'';
               var _sbSlug2=(rv.submittedBy||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
-              // sessionPath match — most reliable (contains full slug path)
-              var _spMatch=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
-              // submittedBy slug match — direct name comparison
-              var _sbMatch=_sbSlug2&&(_mySlug2===_sbSlug2||(_curName2&&_curName2===_sbSlug2)||(_curUname2&&_curUname2===_sbSlug2));
-              if(_spMatch||_sbMatch){
-              // Extract brcode for deduplication — fname format: {year}_{brcode}_{brname}
               var _fnParts=(f.name.replace('.json','')).split('_');
               f._brcode=_fnParts.length>1?_fnParts[1]:'';
               f._reviewedAt=rv.reviewedAt||rv.submittedAt||'';
               f._submittedAt=rv.submittedAt||'';
-              pending.push(f);
-              }
+              f._submittedBy=rv.submittedBy||'';
+              f._branchDisplay=rv.branchDisplay||'';
+              // Always add to allActive (fallback)
+              allActive.push(f);
+              // sessionPath match — most reliable (contains full slug path)
+              var _spMatch=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
+              // submittedBy slug match — direct name comparison (supervisor-auditor, not co-worker)
+              var _sbMatch=_sbSlug2&&(_mySlug2===_sbSlug2||(_curName2&&_curName2===_sbSlug2)||(_curUname2&&_curUname2===_sbSlug2));
+              if(_spMatch||_sbMatch) pending.push(f);
             }
           }
           onFetched();
@@ -19429,7 +19435,7 @@ function _csLoadReviewCloud(role){
   .catch(function(){ toast('Could not reach cloud. Check connection.'); });
 }
 
-function _csShowReviewPicker(files, role){
+function _csShowReviewPicker(files, role, showWarning){
   var ex=document.getElementById('_csReviewPickerModal');
   if(ex) ex.remove();
 
@@ -19443,6 +19449,7 @@ function _csShowReviewPicker(files, role){
   h+='<div style="flex:1;font-size:13.5px;font-weight:800">Select Branch — Supervisor Reviews</div>';
   h+='<button onclick="document.getElementById(\'_csReviewPickerModal\').remove()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;padding:0;line-height:1">&#x2715;</button>';
   h+='</div>';
+  if(showWarning) h+='<div style="padding:8px 16px;font-size:11px;color:#7a4000;background:#fff8e6;border-bottom:1px solid #f0d070;flex-shrink:0">&#9888; Could not auto-match your name — showing all reviews. Select the branch that belongs to you.</div>';
   h+='<div style="padding:12px 16px;font-size:11.5px;color:#4a5a70;border-bottom:1px solid #eaeff6;flex-shrink:0">'+files.length+' pending review'+(files.length===1?'':'s')+' found. Click a branch to load it.</div>';
   h+='<div style="overflow-y:auto;padding:12px 16px;flex:1">';
 
@@ -19458,7 +19465,8 @@ function _csShowReviewPicker(files, role){
     h+='<div style="background:#1a3a5c;color:#fff;font-size:12px;font-weight:800;padding:4px 10px;border-radius:6px;flex-shrink:0">'+esc(brcode||yr)+'</div>';
     h+='<div style="flex:1">';
     h+='<div style="font-size:13px;font-weight:700;color:#1a3a5c">'+esc(brname.replace(/_/g,' '))+'</div>';
-    h+='<div style="font-size:10.5px;color:#888;margin-top:2px">Audit Year: '+esc(yr)+'</div>';
+    var _pickerSub=files[i]._submittedBy?'Submitted by: '+files[i]._submittedBy+' · ':'';
+    h+='<div style="font-size:10.5px;color:#888;margin-top:2px">'+esc(_pickerSub)+'Audit Year: '+esc(yr)+'</div>';
     h+='</div>';
     h+='<span style="font-size:12px;color:#c9962a;font-weight:700">Load &#8594;</span>';
     h+='</div>';
