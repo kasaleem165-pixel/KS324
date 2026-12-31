@@ -19391,8 +19391,19 @@ function _csLoadReviewCloud(role){
       }
       var deduped=_dedup(pending);
       if(deduped.length){ _csShowReviewPicker(deduped, role); return; }
-      // No slug-matched reviews — fall back to ALL active reviews so auditor can find theirs
-      var fallback=_dedup(allActive);
+      // No slug-matched reviews — fall back to ALL active reviews, filtered by user's region
+      var _fbUser=_umGetCurrentUser()||{};
+      var _fbRegions=_userRegions(_fbUser); // e.g. ['South'] for ros_supervisor or auditor's region
+      var _fbFiltered=allActive.filter(function(fb){
+        if(!_fbRegions||!_fbRegions.length) return true; // no region restriction
+        var fbRegion=fb._brcode?_normaliseRegion(_branchRegionByCode(fb._brcode)):'';
+        if(!fbRegion) return true; // unknown branch region — include (don't wrongly exclude)
+        for(var _fbi=0;_fbi<_fbRegions.length;_fbi++){
+          if(_normaliseRegion(_fbRegions[_fbi])===fbRegion) return true;
+        }
+        return false;
+      });
+      var fallback=_dedup(_fbFiltered.length?_fbFiltered:allActive);
       if(!fallback.length){ toast('Step 3: Reviews found but none have an active status (pending/changes_requested/approved). Ask supervisor to submit the review.'); return; }
       toast('Showing all available reviews — select your branch.');
       _csShowReviewPicker(fallback, role, true); // true = showWarning
@@ -19423,8 +19434,12 @@ function _csLoadReviewCloud(role){
               allActive.push(f);
               // sessionPath match — most reliable (contains full slug path)
               var _spMatch=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
-              // submittedBy slug match — direct name comparison (supervisor-auditor, not co-worker)
-              var _sbMatch=_sbSlug2&&(_mySlug2===_sbSlug2||(_curName2&&_curName2===_sbSlug2)||(_curUname2&&_curUname2===_sbSlug2));
+              // submittedBy slug match: exact OR prefix match (e.g. cfg.auditor='Farah' slug='farah' matches submittedBy='Farah Yamin' slug='farah_yamin')
+              // Also match named-user name and username against submittedBy
+              var _sbExact=_sbSlug2&&(_mySlug2===_sbSlug2||(_curName2&&_curName2===_sbSlug2)||(_curUname2&&_curUname2===_sbSlug2));
+              var _sbPartial=_mySlug2&&_sbSlug2&&(_sbSlug2.indexOf(_mySlug2)===0||_mySlug2.indexOf(_sbSlug2)===0);
+              var _sbNameMatch=_curName2&&_sbSlug2&&(_sbSlug2.indexOf(_curName2)===0||_curName2===_sbSlug2);
+              var _sbMatch=_sbExact||_sbPartial||_sbNameMatch;
               if(_spMatch||_sbMatch) pending.push(f);
             }
           }
@@ -36637,7 +36652,15 @@ function _csCheckNotifications(cfg){
     });
 
     if(!merged.length){
-      // No notification files — still check _reviews/ directly as fallback
+      // No notification files — fall back to review picker only for auditors.
+      // Supervisors use their own dashboard and must not see the auditor picker.
+      var _notifU2=_umGetCurrentUser()||{};
+      var _notifRole2=_notifU2.role||'';
+      var _isSup2=(_notifRole2==='ro_supervisor'||_notifRole2==='roc_supervisor'||_notifRole2==='ron_supervisor'||_notifRole2==='ros_supervisor'||_notifRole2==='ho_supervisor');
+      if(_isSup2){
+        toast('No new notifications.');
+        return;
+      }
       _csLoadReviewCloud('ro');
       return;
     }
