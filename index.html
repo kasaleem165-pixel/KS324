@@ -19341,28 +19341,29 @@ function _csDoSubmitReviewRequest(role, cfg, roleLabel, year, brFolder, reviewKe
 function _csLoadReviewCloud(role){
   var cfg=_csGetCfg();
   var isCloud=!!(cfg.token&&cfg.owner&&cfg.repo);
-  if(!isCloud){ _csLoadReviewFile(role); return; }
+  if(!isCloud){ toast('Cloud not configured — please set up Cloud Settings first.'); return; }
 
   // List all files in _reviews/ folder to find available reviews
   var listUrl=_csRepoBase(cfg)+'/contents/_reviews';
-  toast('Loading review list...');
+  toast('Step 1: Connecting to cloud reviews…');
   fetch(listUrl,{headers:_csHdrs(cfg)})
-  .then(function(r){ return r.ok?r.json():[]; })
+  .then(function(r){
+    if(!r.ok){ toast('Step 1 FAILED ('+r.status+') — check Cloud Settings token and repo name.'); return []; }
+    return r.json();
+  })
   .then(function(files){
     if(!Array.isArray(files)||!files.length){
-      toast('No supervisor reviews found in cloud.');
+      toast('Step 2: No review files found in _reviews/ folder.');
       return;
     }
+    toast('Step 2: Found '+files.length+' files — checking…');
     // Filter JSON files only — exclude _reply.json, _trail.json, and _ho.json files.
-    // _ho.json files are HO-level review files that only RO Supervisor should see;
-    // auditors must only load the base RO review file so their reply routes back to RO,
-    // not directly to HO Supervisor (bypassing the chain).
     var reviews=[];
     for(var i=0;i<files.length;i++){
       var fn=files[i].name||'';
       if(fn.match(/\.json$/i)&&fn.indexOf('_reply.json')<0&&fn.indexOf('_trail.json')<0&&fn.indexOf('_ho.json')<0) reviews.push(files[i]);
     }
-    if(!reviews.length){ toast('No supervisor reviews found in cloud.'); return; }
+    if(!reviews.length){ toast('Step 2: Only reply/HO files found — no base review files.'); return; }
 
     // Fetch each review's content to check status — only show those under discussion (not approved)
     toast('Checking review status…');
@@ -19392,7 +19393,7 @@ function _csLoadReviewCloud(role){
       if(deduped.length){ _csShowReviewPicker(deduped, role); return; }
       // No slug-matched reviews — fall back to ALL active reviews so auditor can find theirs
       var fallback=_dedup(allActive);
-      if(!fallback.length){ toast('No supervisor reviews found in cloud.'); return; }
+      if(!fallback.length){ toast('Step 3: Reviews found but none have an active status (pending/changes_requested/approved). Ask supervisor to submit the review.'); return; }
       toast('Showing all available reviews — select your branch.');
       _csShowReviewPicker(fallback, role, true); // true = showWarning
     }
