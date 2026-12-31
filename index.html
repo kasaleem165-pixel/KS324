@@ -19368,10 +19368,11 @@ function _csLoadReviewCloud(role){
     toast('Checking review status…');
     var pending=[];
     var pendingByBrcode={}; // dedup: brcode -> {file, reviewedAt} — keep latest per branch
+    var total=reviews.length; // may grow when co-auditor checks are added
     var fetched=0;
     function onFetched(){
       fetched++;
-      if(fetched<reviews.length) return;
+      if(fetched<total) return;
       // Build deduplicated list sorted by most-recent reviewedAt
       var seen={};
       pending.sort(function(a,b){
@@ -19401,9 +19402,25 @@ function _csLoadReviewCloud(role){
               var _mySlug2=_csAuditorSlug(cfg);
               var _rsp2=rv.sessionPath||rv.submittedBy||'';
               var _slugMatch2=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
-              if(!_slugMatch2){
-                // Not this auditor's review (or unverifiable old record) — skip silently
-              } else {
+              if(!_slugMatch2&&rv.sessionPath){
+                // Slug doesn't match — could still be a co-auditor on the same branch.
+                // Check if the current auditor has their own session in the same branch folder.
+                var _spDir=rv.sessionPath.substring(0,rv.sessionPath.lastIndexOf('/')+1);
+                var _coPath=_spDir+_mySlug2+'.json';
+                total++; // one more async check pending
+                fetch(_csRepoBase(cfg)+'/contents/'+_coPath,{headers:_csHdrs(cfg)})
+                .then(function(cr){
+                  if(cr&&cr.ok){
+                    // Co-auditor confirmed — include this review
+                    var _fnParts2=(f.name.replace('.json','')).split('_');
+                    f._brcode=_fnParts2.length>1?_fnParts2[1]:'';
+                    f._reviewedAt=rv.reviewedAt||rv.submittedAt||'';
+                    f._submittedAt=rv.submittedAt||'';
+                    pending.push(f);
+                  }
+                  onFetched();
+                }).catch(function(){ onFetched(); });
+              } else if(_slugMatch2){
               // Extract brcode for deduplication — fname format: {year}_{brcode}_{brname}
               var _fnParts=(f.name.replace('.json','')).split('_');
               f._brcode=_fnParts.length>1?_fnParts[1]:'';
