@@ -30297,13 +30297,15 @@ function _supSessionRegion(reviewKey, reviews){
 function _supInRegion(reviewKey, reviews){
   if(!_supRegionFilter||!_supRegionFilter.length) return true;
   var region=_supSessionRegion(reviewKey, reviews);
-  if(!region){
-    // Fall back: extract branch code from reviewKey (format: year_brcode_brname)
-    var _rk=reviewKey.split('_');
-    region=_rk.length>=2?_branchRegionByCode(_rk[1]):'';
-  }
-  // Normalise and validate — unknown or invalid region values are excluded (fail-closed)
+  // Try to normalise whatever region string the review record has
   var canonRegion=_normaliseRegion(region);
+  if(!canonRegion){
+    // Review region is missing or non-canonical — fall back to BSS_BRANCHES lookup by branch code
+    var _rk=reviewKey.split('_');
+    var _brcode=_rk.length>=2?_rk[1]:'';
+    region=_brcode?_branchRegionByCode(_brcode):'';
+    canonRegion=_normaliseRegion(region);
+  }
   if(!canonRegion) return false;
   for(var _ri=0;_ri<_supRegionFilter.length;_ri++){
     if(_normaliseRegion(_supRegionFilter[_ri])===canonRegion) return true;
