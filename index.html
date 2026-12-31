@@ -26808,6 +26808,7 @@ var _presenceToken = '';
 var _presLoginName = ''; // name captured at login — used as slug when cfg.auditor not yet set
 var _presTimerId = null; // setInterval handle for background check
 var _presHeartbeatTick = 0; // counts poll ticks; every 4th tick refreshes 'at' on GitHub
+var _presFileSha = ''; // last known SHA of the presence file — used for keepalive clear on tab close
 
 function _presSlug(){
   var cfg=_csGetCfg();
@@ -26892,7 +26893,7 @@ function _presCheckAndWrite(slug){
     }catch(e){}
     // Stale check: if last heartbeat is older than 8 minutes, the previous session
     // is no longer active (browser crash / force-close). Treat as no active session.
-    var _PRES_STALE=8*60*1000;
+    var _PRES_STALE=20*60*1000;
     if(!stored||!storedAt||(Date.now()-storedAt)>_PRES_STALE){
       _presenceWrite(slug); _presStartPolling(); return;
     }
@@ -26946,9 +26947,13 @@ function _presenceWrite(slug){
     return fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body)});
   })
   .then(function(r){
-    if(r&&r.ok) _presUpdateBadge('active','Session protected — concurrent login will be detected');
-    else _presUpdateBadge('off','Presence write failed (check PAT permissions)');
+    if(r&&r.ok){
+      _presUpdateBadge('active','Session protected — concurrent login will be detected');
+      return r.json();
+    }
+    _presUpdateBadge('off','Presence write failed (check PAT permissions)');
   })
+  .then(function(j){ if(j&&j.content&&j.content.sha) _presFileSha=j.content.sha; })
   .catch(function(){ _presUpdateBadge('off','Presence write failed (network error)'); });
 }
 
@@ -34908,6 +34913,20 @@ function _actStartTimer(){
 
 // Flush on page unload (best effort)
 window.addEventListener('beforeunload',function(){ _actFlush({silent:true}); });
+
+// Clear presence on tab/browser close — uses keepalive so fetch survives page unload
+window.addEventListener('beforeunload',function(){
+  try{
+    var slug=_presSlug();
+    if(!slug||!_presenceToken||!_presFileSha) return;
+    var cfg=_csGetCfg();
+    if(!cfg.token||!cfg.owner||!cfg.repo) return;
+    var url=_csRepoBase(cfg)+'/contents/'+_presFilePath(slug);
+    var hdrs=_csHdrs(cfg);
+    var body={message:'[BRAINS-presence-clear] '+slug,content:_csB64Enc(JSON.stringify({token:'',at:new Date().toISOString()})),sha:_presFileSha};
+    fetch(url,{method:'PUT',headers:hdrs,body:JSON.stringify(body),keepalive:true});
+  }catch(e){}
+});
 
 // ── End Activity Log ──────────────────────────────────────────────────────────
 
