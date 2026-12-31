@@ -19398,29 +19398,20 @@ function _csLoadReviewCloud(role){
             try{ rv=JSON.parse(_csB64Dec(data.content.replace(/\s/g,''))); }catch(e){}
             // Include if status is active (pending, changes_requested, auditor_replied, approved, rejected)
             if(rv&&(rv.status==='pending'||rv.status==='changes_requested'||rv.status==='auditor_replied'||rv.status==='approved'||rv.status==='rejected')){
-              // Only show reviews submitted by THIS auditor (filter by sessionPath slug)
+              // Show this review if it belongs to the current auditor.
+              // Three-way match: sessionPath slug, rv.submittedBy slug, or current user name/username.
+              // Co-auditor folder check removed — supervisor-auditor is not a co-worker relationship.
               var _mySlug2=_csAuditorSlug(cfg);
-              var _rsp2=rv.sessionPath||rv.submittedBy||'';
-              var _slugMatch2=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
-              if(!_slugMatch2&&rv.sessionPath){
-                // Slug doesn't match — could still be a co-auditor on the same branch.
-                // Check if the current auditor has their own session in the same branch folder.
-                var _spDir=rv.sessionPath.substring(0,rv.sessionPath.lastIndexOf('/')+1);
-                var _coPath=_spDir+_mySlug2+'.json';
-                total++; // one more async check pending
-                fetch(_csRepoBase(cfg)+'/contents/'+_coPath,{headers:_csHdrs(cfg)})
-                .then(function(cr){
-                  if(cr&&cr.ok){
-                    // Co-auditor confirmed — include this review
-                    var _fnParts2=(f.name.replace('.json','')).split('_');
-                    f._brcode=_fnParts2.length>1?_fnParts2[1]:'';
-                    f._reviewedAt=rv.reviewedAt||rv.submittedAt||'';
-                    f._submittedAt=rv.submittedAt||'';
-                    pending.push(f);
-                  }
-                  onFetched();
-                }).catch(function(){ onFetched(); });
-              } else if(_slugMatch2){
+              var _curUser2=_umGetCurrentUser()||{};
+              var _curName2=(_curUser2.name||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
+              var _curUname2=(_curUser2.username||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
+              var _rsp2=rv.sessionPath||'';
+              var _sbSlug2=(rv.submittedBy||'').replace(/[^a-zA-Z0-9\-_]/g,'_').replace(/_+/g,'_').toLowerCase();
+              // sessionPath match — most reliable (contains full slug path)
+              var _spMatch=(_mySlug2&&_rsp2)&&(_rsp2.indexOf('/'+_mySlug2+'.json')>=0||_rsp2.toLowerCase().replace(/\s+/g,'_').indexOf(_mySlug2)>=0);
+              // submittedBy slug match — direct name comparison
+              var _sbMatch=_sbSlug2&&(_mySlug2===_sbSlug2||(_curName2&&_curName2===_sbSlug2)||(_curUname2&&_curUname2===_sbSlug2));
+              if(_spMatch||_sbMatch){
               // Extract brcode for deduplication — fname format: {year}_{brcode}_{brname}
               var _fnParts=(f.name.replace('.json','')).split('_');
               f._brcode=_fnParts.length>1?_fnParts[1]:'';
